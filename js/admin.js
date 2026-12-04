@@ -3,7 +3,7 @@
   "use strict";
   var cfg = window.APP_CONFIG || {}, EP = window.EP, root = document.getElementById("root");
   var sb = (window.supabase && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : (window.__ADMIN_TEST_CLIENT || null);
-  var S = { user: null, ok: false, loading: true, d: null, msg: null, preview: { match: null, visit: null }, filter: "", busy: false };
+  var S = { user: null, ok: false, loading: true, d: null, msg: null, preview: { visit: null }, filter: "", busy: false };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function msg(kind, text) { S.msg = text ? { kind: kind, text: text } : null; render(); }
@@ -32,7 +32,7 @@
     return Promise.all([selectAll("employees"), selectAll("profiles"), selectAll("visit_prefs"), selectAll("visit_assignments"), selectAll("matches"), selectAll("visit_slots"), sb.from("settings").select("*").eq("id", 1).single(), selectAll("checkins").catch(function () { S.noCheckins = true; return []; })])
       .then(function (r) {
         if (r[6].error) throw r[6].error;
-        S.d = { checkins: r[7], employees: r[0], profiles: r[1], prefs: r[2], assigns: r[3], matches: r[4], slots: r[5].sort(function (a, b) { return a.id - b.id; }), features: r[6].data.features };
+        S.d = { checkins: r[7], employees: r[0], profiles: r[1], prefs: r[2], assigns: r[3], matches: r[4], slots: r[5].sort(function (a, b) { return a.id - b.id; }), features: r[6].data.features, settings: r[6].data };
         S.loading = false; render();
       });
   }
@@ -46,7 +46,7 @@
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   function csvCell(v) { v = String(v == null ? "" : v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-  function toCsv(rows) { return rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n"); }
+  function toCsv(rows) { return rows.map(function (r) { return r.map(csvCell).join(";"); }).join("\r\n"); }
   function parseCsv(text) {
     text = text.replace(/^﻿/, "");
     var first = text.split(/\r?\n/)[0] || "", delim = (first.split(";").length > first.split(",").length) ? ";" : ",";
@@ -85,7 +85,7 @@
 
     /* phases */
     var F = d.features, sw = [["match_form", "PowerMatch form is open", "Employees can fill in and edit their answers."], ["visit_form", "Visit time form is open", "Employees can rank the three Be-One time slots."],
-      ["match_result", "Show PowerMatch to employees", "Turn on after you saved the matching."], ["visit_result", "Show Be-One time slot to employees", "Turn on after you saved the assignment."]];
+      ["match_result", "Show PowerMatch to employees", "Turn on when employees may see their PowerMatch. Until then the matching can still be refreshed."], ["visit_result", "Show Be-One time slot to employees", "Turn on after you saved the assignment."]];
     out += '<h2 class="sec">Phases</h2><div class="card">' + sw.map(function (s) { return '<label class="switch"><input type="checkbox" data-feat="' + s[0] + '"' + (F[s[0]] ? " checked" : "") + '><span>' + s[1] + '<small>' + s[2] + '</small></span></label>'; }).join("") + '</div>';
 
     /* employees */
@@ -116,19 +116,27 @@
     if (pv) out += '<div class="msg ok">Preview: ' + pv.rankHit[1] + ' got their 1st choice, ' + pv.rankHit[2] + ' their 2nd, ' + pv.rankHit[3] + ' their 3rd; ' + pv.noPreference + ' had not chosen (filled into free places); ' + pv.unassigned.length + ' without a slot. Not saved yet.</div>';
     out += '</div>';
 
-    /* matching */
-    var mp = S.preview.match;
-    out += '<h2 class="sec">PowerMatch</h2><div class="card"><p class="muted" style="margin-top:0">' + complete + ' of ' + emp.length + ' employees completed the form. Everyone who completed it is paired with exactly one PowerMatch (a trio if the number is odd).</p>' +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="sm" id="runmatch">Preview matching</button>' + (mp ? '<button class="sm" id="savematch">Save this matching</button>' : '') + '</div>';
-    if (mp) {
-      out += '<div class="msg ok">Preview: ' + mp.pairs.length + ' pairs' + (mp.trios.length ? ' and ' + mp.trios.length + ' trio' : '') + ', ' + mp.skipped + ' employees skipped (form not completed). Not saved yet.</div><div class="scroll"><table><thead><tr><th>Person A</th><th>Person B</th><th>Fit</th><th>In common</th></tr></thead><tbody>' +
-        mp.pairs.map(function (p) { var r = mp.rows.filter(function (x) { return x.employee_id === p[0] && x.partner_id === p[1]; })[0]; return '<tr><td>' + esc(eById[p[0]].name) + '</td><td>' + esc(eById[p[1]].name) + '</td><td>' + pct(r.score) + '</td><td>' + esc(r.shared.map(labelOf).join(", ")) + '</td></tr>'; }).join("") +
-        mp.trios.map(function (t) { return '<tr><td colspan="4">Trio: ' + t.map(function (id) { return esc(eById[id].name); }).join(", ") + '</td></tr>'; }).join("") + '</tbody></table></div>';
+    /* matching (automatic) */
+    var cs = d.settings || {}, am = cs.auto_match || { enabled: true, min: 100, step: 50 }, hasAuto = d.settings && cs.auto_match !== undefined;
+    out += '<h2 class="sec">PowerMatch (automatic)</h2><div class="card">';
+    if (!hasAuto) out += '<div class="msg err">Automatic matching is not installed yet. Run supabase/migration-automatch.sql in the Supabase SQL editor, then refresh.</div>';
+    else {
+      var mn = am.min || 100, stp = Math.max(1, am.step || 50), next = complete < mn ? mn : mn + (Math.floor((complete - mn) / stp) + 1) * stp;
+      var pairsSeen = d.matches.filter(function (m) { return m.employee_id < m.partner_id; });
+      out += '<p class="muted" style="margin-top:0">' + complete + ' of ' + emp.length + ' employees completed the form. Matching starts at <b>' + mn + '</b> completed forms and is refreshed every <b>' + stp + '</b> (next at <b>' + next + '</b>). ' +
+        (d.features.match_result ? 'PowerMatch is <b>visible</b> to employees: existing pairs are fixed, and people who complete the form later are paired with each other automatically.' : 'PowerMatch is <b>not visible</b> yet: every refresh pairs everybody again from scratch for the best overall result. Turn on "Show PowerMatch to employees" above to publish.') + '</p>' +
+        '<div class="msg ' + (am.enabled === false ? 'err' : 'ok') + '">' + (am.enabled === false ? 'Automatic matching is OFF.' : 'Automatic matching is ON.') + ' Last run: ' + (cs.match_last_at ? new Date(cs.match_last_at).toLocaleString() + ' &middot; ' + esc(cs.match_last_info || "") : 'never') + (cs.match_requested ? ' &middot; run requested, starting within a minute' : '') + '</div>' +
+        '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0"><label class="muted"><input type="checkbox" id="amon"' + (am.enabled === false ? '' : ' checked') + '> automatic</label>' +
+        '<label class="muted">start at <input type="text" class="num" style="width:70px" id="ammin" value="' + mn + '"></label><label class="muted">refresh every <input type="text" class="num" style="width:70px" id="amstep" value="' + stp + '"></label>' +
+        '<button class="ghost sm" id="amsave">Save settings</button><button class="sm" id="amrun">Run matching now</button></div>' +
+        '<p class="muted">' + pairsSeen.length + ' pairs saved. "Run matching now" ignores the start threshold' + (d.features.match_result ? ' and, because PowerMatch is visible, only pairs people who have no match yet. To re-pair everybody, switch "Show PowerMatch" off first.' : '.') + '</p>';
+      if (pairsSeen.length) out += '<div class="scroll"><table><thead><tr><th>Person A</th><th>Person B</th><th>Fit</th><th>In common</th></tr></thead><tbody>' +
+        pairsSeen.slice(0, 300).map(function (m) { return '<tr><td>' + esc((eById[m.employee_id] || {}).name) + '</td><td>' + esc((eById[m.partner_id] || {}).name) + '</td><td>' + pct(+m.score) + '</td><td>' + esc((m.shared || []).map(labelOf).join(", ")) + '</td></tr>'; }).join("") + '</tbody></table></div>';
     }
     out += '</div>';
 
     /* exports */
-    out += '<h2 class="sec">Exports</h2><div class="card" style="display:flex;gap:10px;flex-wrap:wrap"><button class="ghost sm" id="exmatch">PowerMatches (CSV)</button><button class="ghost sm" id="exvisit">Visit slots (CSV)</button></div>';
+    out += '<h2 class="sec">Exports</h2><div class="card" style="display:flex;gap:10px;flex-wrap:wrap"><button class="ghost sm" id="exmatch">PowerMatches (CSV)</button><button class="ghost sm" id="exvisit">Visit slots + group column (CSV)</button><button class="ghost sm" id="exdoor">Attendance (CSV)</button><button class="ghost sm" id="qrsheet">Printable QR sheet</button></div>';
     return out;
   }
 
@@ -174,17 +182,17 @@
       }).then(function (r) { if (r && r.error) throw r.error; return chunked(rows, function (part) { return sb.from("visit_assignments").insert(part); }); })
         .then(function () { S.preview.visit = null; return loadAll(); }).then(function () { msg("ok", "Assignment saved. Turn on 'Show Be-One time slot' when you are ready."); }, fail);
     });
-    on("#runmatch", function () {
-      var prof = S.d.profiles.map(function (p) { return { id: p.employee_id, answers: p.answers }; });
-      var have = {}; prof.forEach(function (p) { have[p.id] = 1; });
-      var res = EP.pairUp(prof); res.skipped = S.d.employees.length - res.matched; S.preview.match = res; render();
+    on("#amsave", function () {
+      var mn = parseInt(one("#ammin").value, 10), stp = parseInt(one("#amstep").value, 10);
+      if (isNaN(mn) || mn < 2 || isNaN(stp) || stp < 1) return msg("err", "Start must be at least 2 and refresh at least 1.");
+      sb.from("settings").update({ auto_match: { enabled: one("#amon").checked, min: mn, step: stp } }).eq("id", 1).then(function (r) { if (r.error) return fail(r.error); return loadAll().then(function () { msg("ok", "Settings saved."); }); }, fail);
     });
-    on("#savematch", function () {
-      var mp = S.preview.match;
-      if (!window.confirm("Replace the saved matching with this one (" + mp.rows.length + " links)?")) return;
-      S.busy = true;
-      sb.from("matches").delete().not("employee_id", "is", null).then(function (r) { if (r && r.error) throw r.error; return chunked(mp.rows, function (part) { return sb.from("matches").insert(part); }); })
-        .then(function () { S.preview.match = null; return loadAll(); }).then(function () { msg("ok", "Matching saved. Turn on 'Show PowerMatch to employees' when you are ready."); }, fail);
+    on("#amrun", function () {
+      msg("ok", "Matching is running…");
+      sb.from("settings").update({ match_requested: true }).eq("id", 1).then(function (r) {
+        if (r.error) throw r.error;
+        return sb.rpc("admin_run_tick");
+      }).then(function (r) { if (r && r.error) throw r.error; return loadAll(); }).then(function () { msg("ok", "Matching done."); }, function () { loadAll().then(function () { msg("ok", "Run requested: the automatic job picks it up within a minute. Press Refresh then."); }); });
     });
     mountDoor();
     on("#exdoor", function () {
@@ -203,8 +211,13 @@
       download("powermatches.csv", toCsv([["name", "email", "powermatch", "powermatch_email", "fit", "in_common"]].concat(S.d.matches.map(function (m) { var a = e[m.employee_id], b = e[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; }))));
     });
     on("#exvisit", function () {
-      var e = byId(S.d.employees), sl = byId(S.d.slots), pr = byId(S.d.prefs, "employee_id");
-      download("visit-slots.csv", toCsv([["name", "email", "assigned_slot", "choice_order"]].concat(S.d.assigns.map(function (a) { var x = e[a.employee_id]; return [x.name, x.email, "Option " + a.slot_id + " " + (sl[a.slot_id] ? sl[a.slot_id].label : ""), pr[a.employee_id] ? pr[a.employee_id].ranking.join(">") : ""]; }))));
+      var sl = byId(S.d.slots), pr = byId(S.d.prefs, "employee_id"), as = byId(S.d.assigns, "employee_id");
+      var lab = function (id) { return sl[id] ? "Option " + id + " (" + sl[id].label + ")" : ""; };
+      var rows = S.d.employees.slice().sort(function (a, b) { var x = as[a.id] ? as[a.id].slot_id : 99, y = as[b.id] ? as[b.id].slot_id : 99; return x - y || a.name.localeCompare(b.name); });
+      download("visit-slots.csv", toCsv([["name", "email", "role", "assigned_slot", "choice_1", "choice_2", "choice_3", "group"]].concat(rows.map(function (e) {
+        var r = pr[e.id] ? pr[e.id].ranking : [];
+        return [e.name, e.email, e.role || "", as[e.id] ? lab(as[e.id].slot_id) : "", lab(r[0]), lab(r[1]), lab(r[2]), ""];
+      }))));
     });
   }
 
@@ -331,6 +344,10 @@
       });
     }).catch(fail);
   }
+  setInterval(function () {
+    if (!S.ok || !S.d || !S.d.settings || S.d.settings.auto_match === undefined || document.hidden) return;
+    sb.rpc("admin_run_tick").then(function (r) { if (r && r.data && r.data !== "idle" && r.data !== "busy") loadAll(); }, function () {});
+  }, 60000);
   window.__adminBoot = boot; window.__adminDoor = { handleCode: handleCode };
   boot();
 })();

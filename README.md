@@ -18,16 +18,19 @@ Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `su
 6. **Admin** (`/admin.html`): sign in, import employees via CSV (`name,email,role,linkedin`), export "personal links", send them with a mail merge.
 
 ## Timeline in the control room
-1. Both forms open (default). Employees fill in.
-2. Deadline: turn the forms off (optional), press **Preview matching**, then **Save this matching**. Same for **Preview assignment** / **Save this assignment** (rerun as often as you like before publishing).
-3. Turn on **Show PowerMatch** / **Show Be-One time slot**. Employees see the result on the home screen.
+1. Run the SQL files in this order: `schema.sql`, `migration-checkin.sql`, `migration-automatch.sql`. For the automatic matching, enable the **pg_cron** extension first (Database > Extensions), then run `migration-automatch.sql` (run it again if pg_cron was off the first time).
+2. Both forms open (default). Employees fill in.
+3. **PowerMatch is automatic.** A job runs every minute. From 100 completed forms it pairs everybody (one PowerMatch each, a trio if the number is odd) and refreshes at 150, 200, ... Start and step are editable in the admin page, as is an on/off switch and "Run matching now".
+4. While "Show PowerMatch" is off, every refresh re-pairs everybody from scratch. Turn it on when you want employees to see their match. From then on the pairs are fixed, and people who complete the form later are paired with each other.
+5. Visit slots: when everyone has chosen, press **Preview assignment** then **Save this assignment**, then turn on "Show Be-One time slot". Export the CSV with the empty `group` column.
 
-Matching: one PowerMatch per employee (a trio if the number is odd). Score = shared interests per corner (Fleet, Media, goals, recharge, motivators) plus similarity on 5 sliders; mentor/mentee goals complement each other. Employees without a completed form are skipped. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
+Matching score = shared interests per corner (Fleet, Media, goals, recharge, motivators) plus similarity on 5 sliders; mentor/mentee goals complement each other. The matching runs inside the database (`ep_run_matching`) and gives the same result as `js/shared.js`; change the weights in both places. If pg_cron is not available, keep the admin page open: it triggers the same job once a minute. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
 
 ## QR ticket and door check-in
 - Every employee sees a QR code ("Your ticket") on the home screen of their personal link. It contains their personal link.
 - Run `supabase/migration-checkin.sql` once in the Supabase SQL editor (creates the `checkins` table, admin-only).
 - At the door, open `admin.html` on a phone or laptop, press **Start camera** in "Door check-in" and scan. Green = welcome, amber = already checked in, red = unknown code. Undo is available. Without a QR: search by name and check in manually.
+- Exports use semicolons (opens correctly in Belgian/Dutch Excel). The visit export has an empty `group` column to fill in by hand.
 - Camera needs HTTPS (Netlify is). Exports: attendance CSV and a printable sheet with all QR codes.
 - The QR equals the personal link, so a photo of someone's QR gives the same access as their link.
 - Third-party libraries in `js/vendor/`: jsQR (Apache-2.0) and qrcode-generator (MIT).
