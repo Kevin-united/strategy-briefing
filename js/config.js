@@ -1,10 +1,7 @@
-/* Settings for this deployment.
-   - DEMO true  : the app runs on sample data in the browser (nothing is saved to a server). Good for a first look.
-   - DEMO false : fill in SUPABASE_URL and SUPABASE_ANON_KEY (Supabase -> Project settings -> API).
-   The anon key is meant to be public: the database rules (schema.sql) protect the data. */
+/* Settings for this deployment. The publishable key is meant to be public: the database rules (schema.sql) protect the data. */
 window.APP_CONFIG = {
-  DEMO: true,
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
-  APP_URL: ""            // optional: public address of index.html, used for the personal links in the admin export
+  DEMO: false,
+  SUPABASE_URL: "https://thtfyjcaicidrkwaqhaf.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_RBrcdWD5Gm2pJrfkCH_V-g_7Iod6Rp9",
+  APP_URL: "https://strategy-briefing-united.netlify.app/index.html"
 };
