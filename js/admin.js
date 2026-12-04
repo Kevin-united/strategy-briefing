@@ -3,7 +3,7 @@
   "use strict";
   var cfg = window.APP_CONFIG || {}, EP = window.EP, root = document.getElementById("root");
   var sb = (window.supabase && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : (window.__ADMIN_TEST_CLIENT || null);
-  var S = { user: null, ok: false, loading: true, d: null, msg: null, preview: { visit: null }, filter: "", busy: false };
+  var S = { tab: "overview", selGroup: null, user: null, ok: false, loading: true, d: null, msg: null, preview: { visit: null }, filter: "", busy: false };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function msg(kind, text) { S.msg = text ? { kind: kind, text: text } : null; render(); }
@@ -29,10 +29,10 @@
     return step();
   }
   function loadAll() {
-    return Promise.all([selectAll("employees"), selectAll("profiles"), selectAll("visit_prefs"), selectAll("visit_assignments"), selectAll("matches"), selectAll("visit_slots"), sb.from("settings").select("*").eq("id", 1).single(), selectAll("checkins").catch(function () { S.noCheckins = true; return []; })])
+    return Promise.all([selectAll("employees"), selectAll("profiles"), selectAll("visit_prefs"), selectAll("visit_assignments"), selectAll("matches"), selectAll("visit_slots"), sb.from("settings").select("*").eq("id", 1).single(), selectAll("checkins").catch(function () { S.noCheckins = true; return []; }), selectAll("groups").catch(function () { S.noGroups = true; return []; }), selectAll("visit_scans").catch(function () { S.noGroups = true; return []; })])
       .then(function (r) {
         if (r[6].error) throw r[6].error;
-        S.d = { checkins: r[7], employees: r[0], profiles: r[1], prefs: r[2], assigns: r[3], matches: r[4], slots: r[5].sort(function (a, b) { return a.id - b.id; }), features: r[6].data.features, settings: r[6].data };
+        S.d = { checkins: r[7], groups: r[8], scans: r[9], employees: r[0], profiles: r[1], prefs: r[2], assigns: r[3], matches: r[4], slots: r[5].sort(function (a, b) { return a.id - b.id; }), features: r[6].data.features, settings: r[6].data };
         S.loading = false; render();
       });
   }
@@ -80,28 +80,33 @@
     var ci = byId(d.checkins, "employee_id");
     var out = '<div class="admhead"><div><div class="eyebrow">Energy Passport</div><h1 class="display" style="font-size:24px;margin-top:8px">Control room</h1></div><div><button class="ghost sm" id="refresh">Refresh</button> <button class="ghost sm" id="logout">Sign out</button></div></div>';
     if (S.msg) out += '<div class="msg ' + S.msg.kind + '">' + esc(S.msg.text) + '</div>';
+    var C = { head: out }; out = "";
     out += '<div class="tiles">' + tiles.map(function (t) { return '<div class="tile"><div class="n"' + (t[1] === "Checked in" ? ' id="tilecheck"' : '') + '>' + t[0] + '</div><div class="l">' + t[1] + '</div></div>'; }).join("") + '</div>';
+    C.tiles = out; out = "";
     out += '<h2 class="sec">Door check-in</h2><div id="doorbox"></div>';
 
+    C.door = out; out = "";
     /* phases */
     var F = d.features, sw = [["match_form", "PowerMatch form is open", "Employees can fill in and edit their answers."], ["visit_form", "Visit time form is open", "Employees can rank the three Be-One time slots."],
       ["match_result", "Show PowerMatch to employees", "Turn on when employees may see their PowerMatch. Until then the matching can still be refreshed."], ["visit_result", "Show Be-One time slot to employees", "Turn on after you saved the assignment."]];
     out += '<h2 class="sec">Phases</h2><div class="card">' + sw.map(function (s) { return '<label class="switch"><input type="checkbox" data-feat="' + s[0] + '"' + (F[s[0]] ? " checked" : "") + '><span>' + s[1] + '<small>' + s[2] + '</small></span></label>'; }).join("") + '</div>';
 
+    C.phases = out; out = "";
     /* employees */
     var q = S.filter.toLowerCase(), rows = emp.filter(function (e) { return !q || (e.name + " " + (e.email || "")).toLowerCase().indexOf(q) >= 0; });
     var mt = {}; d.matches.forEach(function (m) { (mt[m.employee_id] = mt[m.employee_id] || []).push(m.partner_id); });
-    var eById = byId(emp);
+    var eById = byId(emp), gById = byId(d.groups || []);
     out += '<h2 class="sec">Employees</h2><div class="card"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
       '<label class="btn sm">Import CSV<input type="file" id="csv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="tpl">Download template</button>' +
       '<button class="ghost sm" id="links">Export personal links (CSV)</button><input type="text" id="filter" placeholder="Search name or email" value="' + esc(S.filter) + '" style="max-width:260px;padding:10px 14px"></div>' +
       '<p class="muted" style="margin:0 0 12px">CSV columns: <b>name, email, role, linkedin</b>. Existing emails are skipped. Every new employee gets a unique random code and link.</p>' +
-      '<div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Form</th><th>Visit choice</th><th>Slot</th><th>PowerMatch</th><th>Door</th><th></th></tr></thead><tbody>' +
+      '<div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Form</th><th>Visit choice</th><th>Slot</th><th>Group</th><th>PowerMatch</th><th>Door</th><th></th></tr></thead><tbody>' +
       rows.slice(0, 300).map(function (e) {
         var p = prof[e.id], pr = pref[e.id], a = asg[e.id], ms = (mt[e.id] || []).map(function (id) { return eById[id] ? eById[id].name : "?"; }).join(", ");
-        return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.email) + '</td><td>' + (p && EP.isComplete(p.answers) ? "✓" : "–") + '</td><td>' + (pr ? esc(pr.ranking.join(" › ")) : "–") + '</td><td>' + (a ? "Option " + a.slot_id : "–") + '</td><td>' + esc(ms || "–") + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
+        return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.email) + '</td><td>' + (p && EP.isComplete(p.answers) ? "✓" : "–") + '</td><td>' + (pr ? esc(pr.ranking.join(" › ")) : "–") + '</td><td>' + (a ? "Option " + a.slot_id : "–") + '</td><td>' + esc(e.group_id && gById[e.group_id] ? gById[e.group_id].name : "–") + '</td><td>' + esc(ms || "–") + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
       }).join("") + '</tbody></table></div>' + (rows.length > 300 ? '<p class="muted">Showing 300 of ' + rows.length + '. Use the search box.</p>' : '') + '</div>';
 
+    C.employees = out; out = "";
     /* visit slots + assignment */
     var demand = {}; d.slots.forEach(function (s) { demand[s.id] = [0, 0, 0]; });
     d.prefs.forEach(function (p) { (p.ranking || []).forEach(function (sid, i) { if (demand[sid] && i < 3) demand[sid][i]++; }); });
@@ -116,6 +121,7 @@
     if (pv) out += '<div class="msg ok">Preview: ' + pv.rankHit[1] + ' got their 1st choice, ' + pv.rankHit[2] + ' their 2nd, ' + pv.rankHit[3] + ' their 3rd; ' + pv.noPreference + ' had not chosen (filled into free places); ' + pv.unassigned.length + ' without a slot. Not saved yet.</div>';
     out += '</div>';
 
+    C.visit = out; out = "";
     /* matching (automatic) */
     var cs = d.settings || {}, am = cs.auto_match || { enabled: true, min: 100, step: 50 }, hasAuto = d.settings && cs.auto_match !== undefined;
     out += '<h2 class="sec">PowerMatch (automatic)</h2><div class="card">';
@@ -135,9 +141,15 @@
     }
     out += '</div>';
 
+    C.match = out; out = "";
     /* exports */
-    out += '<h2 class="sec">Exports</h2><div class="card" style="display:flex;gap:10px;flex-wrap:wrap"><button class="ghost sm" id="exmatch">PowerMatches (CSV)</button><button class="ghost sm" id="exvisit">Visit slots + group column (CSV)</button><button class="ghost sm" id="exdoor">Attendance (CSV)</button><button class="ghost sm" id="qrsheet">Printable QR sheet</button></div>';
-    return out;
+    out += '<h2 class="sec">Exports</h2><div class="card" style="display:flex;gap:10px;flex-wrap:wrap"><button class="ghost sm" id="exmatch">PowerMatches (CSV)</button><button class="ghost sm" id="exvisit">Visit slots + group column (CSV)</button><button class="ghost sm" id="exdoor">Attendance (CSV)</button><button class="ghost sm" id="exgroups">Groups status (CSV)</button><button class="ghost sm" id="qrsheet">Printable QR sheet</button></div>';
+    C.exports = out;
+    C.groups = groupsTab();
+    var TABS = [["overview", "Overview"], ["employees", "Employees"], ["door", "Door check-in"], ["visit", "Be-One slots"], ["groups", "Be-One groups"], ["match", "PowerMatch"], ["exports", "Exports"]];
+    var bar = '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button role="tab" class="tabbtn' + (S.tab === t[0] ? " act" : "") + '" data-atab="' + t[0] + '">' + t[1] + '</button>'; }).join("") + '</div>';
+    var body = S.tab === "employees" ? C.employees : S.tab === "door" ? C.door : S.tab === "visit" ? C.visit : S.tab === "groups" ? C.groups : S.tab === "match" ? C.match : S.tab === "exports" ? C.exports : C.tiles + C.phases;
+    return C.head + bar + body;
   }
 
   function render() { root.innerHTML = S.loading ? '<div class="loading"><div class="eyebrow">…</div></div>' : !S.user ? viewLogin() : !S.ok ? viewDenied() : viewMain(); bind(); }
@@ -149,7 +161,7 @@
     on("#login", function () {
       sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) return msg("err", r.error.message); boot(); });
     });
-    on("#logout", function () { stopCam(); sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; S.msg = null; render(); }); });
+    on("#logout", function () { stopAll(); sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; S.msg = null; render(); }); });
     on("#refresh", function () { loadAll().then(function () { msg("ok", "Refreshed."); }, fail); });
     all("[data-feat]").forEach(function (c) {
       c.onchange = function () {
@@ -194,7 +206,18 @@
         return sb.rpc("admin_run_tick");
       }).then(function (r) { if (r && r.error) throw r.error; return loadAll(); }).then(function () { msg("ok", "Matching done."); }, function () { loadAll().then(function () { msg("ok", "Run requested: the automatic job picks it up within a minute. Press Refresh then."); }); });
     });
-    mountDoor();
+    mountScanners();
+    all("[data-atab]").forEach(function (b) { b.onclick = function () { stopAll(); S.tab = b.getAttribute("data-atab"); S.msg = null; render(); window.scrollTo(0, 0); }; });
+    var gcsv = one("#gcsv"); if (gcsv) gcsv.onchange = function () { if (gcsv.files[0]) importGroups(gcsv.files[0]); };
+    on("#gtpl", function () { download("groups-template.csv", toCsv([["email", "group"], ["sara.peeters@example.com", "Group 1"]])); });
+    on("#gclear", function () {
+      if (!window.confirm("Remove all groups? People stay in the app, their group is cleared.")) return;
+      sb.from("groups").delete().not("id", "is", null).then(function (r) { if (r.error) throw r.error; return loadAll(); }).then(function () { msg("ok", "All groups removed."); }, fail);
+    });
+    on("#exgroups", function () {
+      var sm = scanMap(), sl = byId(S.d.slots);
+      download("groups-status.csv", toCsv([["group", "slot", "members", "door_checked_in", "arrived", "back", "status", "first_arrival", "last_back"]].concat(S.d.groups.map(function (g) { var i = groupInfo(g, sm); return [g.name, i.slot && sl[i.slot] ? sl[i.slot].label : "", i.M, i.door, i.A, i.R, STATUS[i.status][0], i.firstIn || "", i.lastOut || ""]; }))));
+    });
     on("#exdoor", function () {
       var c = byId(S.d.checkins, "employee_id");
       download("attendance.csv", toCsv([["name", "email", "checked_in", "time"]].concat(S.d.employees.map(function (e) { return [e.name, e.email, c[e.id] ? "yes" : "no", c[e.id] ? c[e.id].checked_in_at : ""]; }))));
@@ -211,12 +234,12 @@
       download("powermatches.csv", toCsv([["name", "email", "powermatch", "powermatch_email", "fit", "in_common"]].concat(S.d.matches.map(function (m) { var a = e[m.employee_id], b = e[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; }))));
     });
     on("#exvisit", function () {
-      var sl = byId(S.d.slots), pr = byId(S.d.prefs, "employee_id"), as = byId(S.d.assigns, "employee_id");
+      var sl = byId(S.d.slots), pr = byId(S.d.prefs, "employee_id"), as = byId(S.d.assigns, "employee_id"), gb = byId(S.d.groups || []);
       var lab = function (id) { return sl[id] ? "Option " + id + " (" + sl[id].label + ")" : ""; };
       var rows = S.d.employees.slice().sort(function (a, b) { var x = as[a.id] ? as[a.id].slot_id : 99, y = as[b.id] ? as[b.id].slot_id : 99; return x - y || a.name.localeCompare(b.name); });
       download("visit-slots.csv", toCsv([["name", "email", "role", "assigned_slot", "choice_1", "choice_2", "choice_3", "group"]].concat(rows.map(function (e) {
         var r = pr[e.id] ? pr[e.id].ranking : [];
-        return [e.name, e.email, e.role || "", as[e.id] ? lab(as[e.id].slot_id) : "", lab(r[0]), lab(r[1]), lab(r[2]), ""];
+        return [e.name, e.email, e.role || "", as[e.id] ? lab(as[e.id].slot_id) : "", lab(r[0]), lab(r[1]), lab(r[2]), e.group_id && gb[e.group_id] ? gb[e.group_id].name : ""];
       }))));
     });
   }
@@ -242,95 +265,242 @@
     fr.readAsText(file);
   }
 
-  /* ---------- door check-in (camera scanner + manual fallback) ---------- */
-  var door = { node: null, stream: null, timer: null, last: "", lastAt: 0 };
+  /* ---------- helpers for groups and scans ---------- */
   function fmtTime(ts) { try { return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
-  function doorCounts() { return S.d.checkins.length + " / " + S.d.employees.length; }
-  function mountDoor() {
-    var box = root.querySelector("#doorbox"); if (!box) return;
-    if (!door.node) {
-      door.node = document.createElement("div"); door.node.className = "card";
-      door.node.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><div class="tile" style="padding:10px 18px"><div class="n" id="dcount" style="font-size:24px"></div><div class="l">Checked in</div></div>' +
-        '<button class="sm" id="dstart">Start camera</button><button class="ghost sm" id="dstop" hidden>Stop camera</button></div>' +
-        '<div id="dwarn"></div><div id="dcam" hidden style="max-width:420px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px"><video id="dvideo" playsinline muted style="width:100%;display:block"></video></div>' +
-        '<canvas id="dcanvas" hidden></canvas><div id="dres" class="msg" hidden style="font-size:16px"></div>' +
-        '<input type="text" id="dsearch" placeholder="No QR? Search a name or email" style="max-width:320px;margin-top:6px"><div id="dlist"></div>';
-      door.node.querySelector("#dstart").onclick = startCam;
-      door.node.querySelector("#dstop").onclick = stopCam;
-      door.node.querySelector("#dsearch").oninput = doorSearch;
-    }
-    box.appendChild(door.node);
-    if (door.stream) { try { door.node.querySelector("#dvideo").play(); } catch (e) {} }
-    door.node.querySelector("#dcount").textContent = doorCounts();
-    door.node.querySelector("#dwarn").innerHTML = S.noCheckins ? '<div class="msg err">The check-in table is missing. Run supabase/migration-checkin.sql in the Supabase SQL editor, then refresh.</div>' : "";
-  }
-  function showRes(kind, text, undoId) {
-    var el = door.node.querySelector("#dres"); el.hidden = false; el.className = "msg " + (kind === "ok" ? "ok" : "err");
-    el.style.borderColor = kind === "warn" ? "#e8b25a" : ""; el.style.color = kind === "warn" ? "#e8b25a" : "";
-    el.innerHTML = esc(text) + (undoId ? ' <button class="ghost sm" id="dundo" style="margin-left:10px">Undo</button>' : "");
-    if (undoId) el.querySelector("#dundo").onclick = function () { undoCheckin(undoId); };
-  }
-  function beep(ok) { try { var C = window.AudioContext || window.webkitAudioContext, a = new C(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(function () { o.stop(); a.close(); }, ok ? 120 : 300); } catch (e) {} try { navigator.vibrate && navigator.vibrate(ok ? 80 : [120, 60, 120]); } catch (e) {} }
-  function tokenFrom(text) {
-    var t = String(text || "").trim(), i = t.indexOf("#"); if (i >= 0) t = t.slice(i + 1); if (t.indexOf("c=") === 0) t = t.slice(2);
-    return /^[A-Za-z0-9]{6,32}$/.test(t) ? t.toLowerCase() : null;
-  }
-  function checkInEmployee(e, via) {
-    var done = byId(S.d.checkins, "employee_id")[e.id];
-    if (done) { showRes("warn", e.name + " was already checked in at " + fmtTime(done.checked_in_at), null); beep(false); return Promise.resolve(); }
-    return sb.from("checkins").upsert({ employee_id: e.id }, { onConflict: "employee_id", ignoreDuplicates: true }).then(function (r) {
-      if (r.error) throw r.error;
-      S.d.checkins.push({ employee_id: e.id, checked_in_at: new Date().toISOString() });
-      door.node.querySelector("#dcount").textContent = doorCounts();
-      var tc = root.querySelector("#tilecheck"); if (tc) tc.textContent = S.d.checkins.length;
-      showRes("ok", "Welcome, " + e.name + (e.role ? " (" + e.role + ")" : ""), e.id); beep(true);
-    }).catch(function (err) { showRes("err", "Could not save: " + ((err && err.message) || "error")); beep(false); });
-  }
-  function undoCheckin(id) {
-    sb.from("checkins").delete().eq("employee_id", id).then(function (r) {
-      if (r.error) return showRes("err", r.error.message);
-      S.d.checkins = S.d.checkins.filter(function (c) { return c.employee_id !== id; });
-      door.node.querySelector("#dcount").textContent = doorCounts(); door.last = ""; showRes("warn", "Check-in undone.");
+  function scanMap() { var m = {}; (S.d.scans || []).forEach(function (x) { (m[x.employee_id] = m[x.employee_id] || {})[x.kind] = x.at; }); return m; }
+  var STATUS = { waiting: ["Waiting", "dim"], inside: ["At Be-One", "now"], partly: ["Partly back", "now"], returned: ["Returned", "ok"], empty: ["No members", "dim"] };
+  function groupInfo(g, sm) {
+    sm = sm || scanMap();
+    var ci = byId(S.d.checkins, "employee_id"), members = S.d.employees.filter(function (e) { return e.group_id === g.id; });
+    var A = 0, R = 0, inside = 0, door = 0, firstIn = null, lastOut = null, slots = {};
+    var asg = byId(S.d.assigns, "employee_id");
+    members.forEach(function (e) {
+      var x = sm[e.id] || {};
+      if (ci[e.id]) door++;
+      if (x["in"]) { A++; if (!firstIn || x["in"] < firstIn) firstIn = x["in"]; }
+      if (x.out) { R++; if (!lastOut || x.out > lastOut) lastOut = x.out; }
+      if (x["in"] && !x.out) inside++;
+      if (asg[e.id]) slots[asg[e.id].slot_id] = (slots[asg[e.id].slot_id] || 0) + 1;
     });
+    var M = members.length, slot = null, best = 0;
+    Object.keys(slots).forEach(function (k) { if (slots[k] > best) { best = slots[k]; slot = +k; } });
+    var status = M === 0 ? "empty" : R >= M ? "returned" : inside > 0 ? "inside" : (A === 0 && R === 0) ? "waiting" : "partly";
+    return { members: members, M: M, A: A, R: R, inside: inside, door: door, firstIn: firstIn, lastOut: lastOut, slot: slot, status: status };
   }
-  function handleCode(text) {
-    var tok = tokenFrom(text), now = Date.now();
-    if (!tok) return;
-    if (tok === door.last && now - door.lastAt < 4000) return;
-    door.last = tok; door.lastAt = now;
-    var e = S.d.employees.filter(function (x) { return String(x.token).toLowerCase() === tok; })[0];
-    if (!e) { showRes("err", "Unknown code. Not on the guest list."); beep(false); return; }
-    checkInEmployee(e);
+  function pill(st) { return '<span class="pill ' + STATUS[st][1] + '">' + STATUS[st][0] + '</span>'; }
+
+  /* ---------- Be-One groups tab ---------- */
+  function groupsTab() {
+    var out = '';
+    if (S.noGroups) out += '<div class="msg err">Groups are not installed yet. Run supabase/migration-groups.sql in the Supabase SQL editor, then refresh.</div>';
+    out += '<h2 class="sec">Groups</h2><div class="card"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' +
+      '<label class="btn sm">Import groups (CSV)<input type="file" id="gcsv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="gtpl">Download template</button><button class="ghost sm" id="gclear">Remove all groups</button></div>' +
+      '<p class="muted" style="margin:0">CSV with the columns <b>email</b> and <b>group</b> (the "Visit slots + group column" export works too: fill in its group column and import it back). New group names are created automatically; an empty group removes the person from their group.</p></div>';
+    out += '<h2 class="sec">Scan at Be-One</h2><div id="beonebox"></div><h2 class="sec">Group board</h2><div id="gboard"></div>';
+    return out;
   }
-  function startCam() {
-    if (S.noCheckins) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showRes("err", "Camera not available here (HTTPS and a camera are required). Use the search box below.");
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (st) {
-      door.stream = st; var v = door.node.querySelector("#dvideo"); v.srcObject = st; v.play();
-      door.node.querySelector("#dcam").hidden = false; door.node.querySelector("#dstart").hidden = true; door.node.querySelector("#dstop").hidden = false;
-      var cv = door.node.querySelector("#dcanvas"), ctx = cv.getContext("2d", { willReadFrequently: true });
-      door.timer = setInterval(function () {
-        if (!v.videoWidth || !window.jsQR) return;
-        var sc = Math.min(1, 640 / v.videoWidth); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
-        ctx.drawImage(v, 0, 0, cv.width, cv.height);
-        var img = ctx.getImageData(0, 0, cv.width, cv.height), res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
-        if (res && res.data) handleCode(res.data);
-      }, 200);
-    }).catch(function () { showRes("err", "Camera blocked. Allow camera access in the browser, or use the search box."); });
+  function renderBoard() {
+    var box = root.querySelector("#gboard"); if (!box || !S.d) return;
+    var sm = scanMap(), gs = S.d.groups.slice().sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    var infos = gs.map(function (g) { return { g: g, i: groupInfo(g, sm) }; });
+    var cnt = { waiting: 0, inside: 0, returned: 0 };
+    infos.forEach(function (x) { if (x.i.status === "waiting") cnt.waiting++; else if (x.i.status === "returned") cnt.returned++; else if (x.i.status !== "empty") cnt.inside++; });
+    var slots = byId(S.d.slots);
+    var out = '<div class="tiles" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px"><div class="tile"><div class="n">' + gs.length + '</div><div class="l">Groups</div></div><div class="tile"><div class="n">' + cnt.waiting + '</div><div class="l">Waiting</div></div><div class="tile"><div class="n">' + cnt.inside + '</div><div class="l">At Be-One</div></div><div class="tile"><div class="n">' + cnt.returned + '</div><div class="l">Returned</div></div></div>';
+    if (!gs.length) out += '<div class="card"><p class="muted" style="margin:0">No groups yet. Import a CSV above.</p></div>';
+    else {
+      out += '<div class="scroll"><table><thead><tr><th>Group</th><th>Slot</th><th>Members</th><th>Door</th><th>Arrived</th><th>Back</th><th>Status</th><th>First in</th><th>Last back</th><th></th></tr></thead><tbody>' +
+        infos.map(function (x) {
+          var i = x.i;
+          return '<tr><td><button class="ghost sm" data-gsel="' + x.g.id + '">' + esc(x.g.name) + '</button></td><td>' + (i.slot ? esc(slots[i.slot] ? slots[i.slot].label : "Option " + i.slot) : "–") + '</td><td>' + i.M + '</td><td>' + i.door + '/' + i.M + '</td><td>' + i.A + '/' + i.M + '</td><td>' + i.R + '/' + i.M + '</td><td>' + pill(i.status) + '</td><td>' + (i.firstIn ? fmtTime(i.firstIn) : "–") + '</td><td>' + (i.lastOut ? fmtTime(i.lastOut) : "–") + '</td>' +
+            '<td style="white-space:nowrap"><button class="ghost sm" data-gact="in" data-gid="' + x.g.id + '">All arrived</button> <button class="ghost sm" data-gact="out" data-gid="' + x.g.id + '">All back</button> <button class="ghost sm" data-gact="reset" data-gid="' + x.g.id + '">Reset</button></td></tr>';
+        }).join("") + '</tbody></table></div>';
+      var sel = S.selGroup && gs.filter(function (g) { return g.id === S.selGroup; })[0];
+      if (sel) {
+        var gi = groupInfo(sel, sm), ci = byId(S.d.checkins, "employee_id");
+        out += '<h3 class="sec" style="margin-top:18px">' + esc(sel.name) + '</h3><div class="scroll"><table><thead><tr><th>Name</th><th>Door</th><th>Arrived at Be-One</th><th>Back</th></tr></thead><tbody>' +
+          gi.members.map(function (e) { var x = sm[e.id] || {}; return '<tr><td>' + esc(e.name) + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td>' + (x["in"] ? fmtTime(x["in"]) : "–") + '</td><td>' + (x.out ? fmtTime(x.out) : "–") + '</td></tr>'; }).join("") + '</tbody></table></div>';
+      }
+      out += '<p class="muted" style="margin-top:10px">"Returned" means every member has been scanned back. If someone is absent, use "All back" to close the group.</p>';
+    }
+    box.innerHTML = out;
+    box.querySelectorAll("[data-gsel]").forEach(function (b) { b.onclick = function () { S.selGroup = +b.getAttribute("data-gsel"); renderBoard(); }; });
+    box.querySelectorAll("[data-gact]").forEach(function (b) { b.onclick = function () { groupAction(+b.getAttribute("data-gid"), b.getAttribute("data-gact")); }; });
   }
-  function stopCam() {
-    clearInterval(door.timer); door.timer = null;
-    if (door.stream) door.stream.getTracks().forEach(function (t) { t.stop(); }); door.stream = null;
-    if (!door.node) return;
-    door.node.querySelector("#dcam").hidden = true; door.node.querySelector("#dstart").hidden = false; door.node.querySelector("#dstop").hidden = true;
+  function reloadScans() { return selectAll("visit_scans").then(function (r) { S.d.scans = r; }); }
+  function groupAction(gid, act) {
+    var g = byId(S.d.groups)[gid], members = S.d.employees.filter(function (e) { return e.group_id === gid; }), sm = scanMap();
+    if (act === "reset") {
+      if (!window.confirm("Remove all Be-One scans of " + g.name + "?")) return;
+      var ids = members.map(function (e) { return e.id; }), parts = []; for (var i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));
+      return parts.reduce(function (p, part) { return p.then(function () { return sb.from("visit_scans").delete().in("employee_id", part).then(function (r) { if (r.error) throw r.error; }); }); }, Promise.resolve())
+        .then(reloadScans).then(function () { renderBoard(); refreshScanners(); }, fail);
+    }
+    var rows = members.filter(function (e) { return !(sm[e.id] || {})[act]; }).map(function (e) { return { employee_id: e.id, kind: act }; });
+    if (!rows.length) return msg("ok", g.name + ": everybody is already marked.");
+    if (!window.confirm("Mark " + rows.length + " people of " + g.name + (act === "in" ? " as arrived at Be-One?" : " as back from Be-One?"))) return;
+    chunked(rows, function (part) { return sb.from("visit_scans").upsert(part, { onConflict: "employee_id,kind", ignoreDuplicates: true }); })
+      .then(reloadScans).then(function () { renderBoard(); refreshScanners(); }, fail);
   }
-  function doorSearch() {
-    var q = door.node.querySelector("#dsearch").value.trim().toLowerCase(), list = door.node.querySelector("#dlist");
-    if (q.length < 2) { list.innerHTML = ""; return; }
-    var hits = S.d.employees.filter(function (e) { return (e.name + " " + (e.email || "")).toLowerCase().indexOf(q) >= 0; }).slice(0, 6), ci = byId(S.d.checkins, "employee_id");
-    list.innerHTML = hits.map(function (e) { return '<div class="switch"><span style="flex:1">' + esc(e.name) + '<small>' + esc(e.email || "") + '</small></span>' + (ci[e.id] ? '<span class="muted">in at ' + fmtTime(ci[e.id].checked_in_at) + '</span>' : '<button class="sm" data-ci="' + esc(e.id) + '">Check in</button>') + '</div>'; }).join("") || '<p class="muted">No match.</p>';
-    list.querySelectorAll("[data-ci]").forEach(function (b) { b.onclick = function () { var e = S.d.employees.filter(function (x) { return x.id === b.getAttribute("data-ci"); })[0]; checkInEmployee(e).then(doorSearch); }; });
+  function importGroups(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var rows = parseCsv(String(fr.result)), head = rows.shift() || [], idx = {};
+      head.forEach(function (h, i) { idx[h.trim().toLowerCase()] = i; });
+      if (idx.email == null || idx.group == null) return msg("err", "The CSV needs the columns: email, group.");
+      var byEmail = {}; S.d.employees.forEach(function (e) { byEmail[(e.email || "").toLowerCase()] = e; });
+      var want = [], names = {}, unknown = 0;
+      rows.forEach(function (r) {
+        var e = byEmail[(r[idx.email] || "").trim().toLowerCase()], g = (r[idx.group] || "").trim();
+        if (!e) { unknown++; return; }
+        want.push({ e: e, g: g }); if (g) names[g] = 1;
+      });
+      var nameList = Object.keys(names);
+      (nameList.length ? sb.from("groups").upsert(nameList.map(function (n) { return { name: n }; }), { onConflict: "name", ignoreDuplicates: true }) : Promise.resolve({}))
+        .then(function (r) { if (r && r.error) throw r.error; return selectAll("groups"); })
+        .then(function (gs) {
+          var gid = {}; gs.forEach(function (g) { gid[g.name] = g.id; });
+          var up = want.map(function (w) { return { id: w.e.id, name: w.e.name, email: w.e.email, group_id: w.g ? gid[w.g] : null }; });
+          return chunked(up, function (part) { return sb.from("employees").upsert(part, { onConflict: "id" }); });
+        }).then(loadAll).then(function () { msg("ok", "Groups updated for " + want.length + " people" + (unknown ? " (" + unknown + " rows with an unknown email skipped)." : ".")); }, fail);
+    };
+    fr.readAsText(file);
   }
+
+  /* ---------- scanners: door check-in and Be-One arrival / return ---------- */
+  function doorCounts() { return S.d.checkins.length + " / " + S.d.employees.length; }
+  function beep(ok) { try { var C = window.AudioContext || window.webkitAudioContext, a = new C(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(function () { o.stop(); a.close(); }, ok ? 120 : 300); } catch (e) {} try { navigator.vibrate && navigator.vibrate(ok ? 80 : [120, 60, 120]); } catch (e) {} }
+  function parseQr(text, expect) {
+    var t = String(text || "").trim(), i = t.indexOf("#"); if (i >= 0) t = t.slice(i + 1);
+    var kind = "door"; if (t.indexOf("b=") === 0) { kind = "beone"; t = t.slice(2); } else if (t.indexOf("c=") === 0) t = t.slice(2);
+    if (!/^[A-Za-z0-9]{6,32}$/.test(t)) return null;
+    if (kind !== expect) return { error: expect === "door" ? "That is the Be-One QR code. Use the Be-One scanner in the Be-One groups tab." : "That is the door ticket. Ask for the Be-One QR code (Be-One tab in the app)." };
+    return { tok: t.toLowerCase() };
+  }
+  var scanners = {};
+  function makeScanner(key, o) {
+    var sc = { key: key, node: null, stream: null, timer: null, last: "", lastAt: 0, mode: o.modes ? o.modes[0].k : "" };
+    function r(n) { return sc.node.querySelector('[data-r="' + n + '"]'); }
+    sc.build = function () {
+      sc.node = document.createElement("div"); sc.node.className = "card";
+      sc.node.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><div class="tile" style="padding:10px 18px"><div class="n" data-r="count" style="font-size:24px"></div><div class="l">' + o.counterLabel + '</div></div>' +
+        (o.modes ? '<span data-r="modes">' + o.modes.map(function (m) { return '<button class="sm" data-mode="' + m.k + '">' + m.label + '</button> '; }).join("") + '</span>' : '') +
+        '<button class="sm" data-r="start">Start camera</button><button class="ghost sm" data-r="stop" hidden>Stop camera</button></div>' +
+        '<div data-r="warn"></div><div data-r="cam" hidden style="max-width:420px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px"><video data-r="video" playsinline muted style="width:100%;display:block"></video></div>' +
+        '<canvas data-r="canvas" hidden></canvas><div data-r="res" class="msg" hidden style="font-size:16px"></div>' +
+        '<input type="text" data-r="search" placeholder="No QR? Search a name or email" style="max-width:320px;margin-top:6px"><div data-r="list"></div>';
+      r("start").onclick = sc.start; r("stop").onclick = sc.stop; r("search").oninput = sc.search;
+      sc.node.querySelectorAll("[data-mode]").forEach(function (b) { b.onclick = function () { sc.mode = b.getAttribute("data-mode"); sc.last = ""; sc.refresh(); sc.search(); }; });
+    };
+    sc.refresh = function () {
+      if (!sc.node) return;
+      r("count").textContent = o.count();
+      r("warn").innerHTML = o.warn();
+      sc.node.querySelectorAll("[data-mode]").forEach(function (b) { b.className = "sm" + (b.getAttribute("data-mode") === sc.mode ? "" : " ghost"); });
+    };
+    sc.mount = function () {
+      var box = root.querySelector("#" + key + "box"); if (!box) return;
+      if (!sc.node) sc.build();
+      box.appendChild(sc.node);
+      if (sc.stream) { try { r("video").play(); } catch (e) {} }
+      sc.refresh();
+    };
+    sc.show = function (kind, text, undo) {
+      var el = r("res"); el.hidden = false; el.className = "msg " + (kind === "ok" ? "ok" : "err");
+      el.style.borderColor = kind === "warn" ? "#e8b25a" : ""; el.style.color = kind === "warn" ? "#e8b25a" : "";
+      el.innerHTML = esc(text) + (undo ? ' <button class="ghost sm" data-r="undo" style="margin-left:10px">Undo</button>' : "");
+      if (undo) el.querySelector("[data-r=undo]").onclick = undo;
+    };
+    sc.handle = function (text) {
+      var p = parseQr(text, o.expect); if (!p) return;
+      var now = Date.now(), tag = p.tok || p.error;
+      if (tag === sc.last && now - sc.lastAt < 4000) return;
+      sc.last = tag; sc.lastAt = now;
+      if (p.error) { sc.show("err", p.error); beep(false); return; }
+      var e = S.d.employees.filter(function (x) { return String(x.token).toLowerCase() === p.tok; })[0];
+      if (!e) { sc.show("err", "Unknown code. Not on the guest list."); beep(false); return; }
+      o.act(e, sc);
+    };
+    sc.start = function () {
+      if (o.blocked()) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return sc.show("err", "Camera not available here (HTTPS and a camera are required). Use the search box below.");
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (st) {
+        sc.stream = st; var v = r("video"); v.srcObject = st; v.play();
+        r("cam").hidden = false; r("start").hidden = true; r("stop").hidden = false;
+        var cv = r("canvas"), ctx = cv.getContext("2d", { willReadFrequently: true });
+        sc.timer = setInterval(function () {
+          if (!v.videoWidth || !window.jsQR) return;
+          var k = Math.min(1, 640 / v.videoWidth); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+          ctx.drawImage(v, 0, 0, cv.width, cv.height);
+          var img = ctx.getImageData(0, 0, cv.width, cv.height), res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+          if (res && res.data) sc.handle(res.data);
+        }, 200);
+      }).catch(function () { sc.show("err", "Camera blocked. Allow camera access in the browser, or use the search box."); });
+    };
+    sc.stop = function () {
+      clearInterval(sc.timer); sc.timer = null;
+      if (sc.stream) sc.stream.getTracks().forEach(function (t) { t.stop(); }); sc.stream = null;
+      if (!sc.node) return;
+      r("cam").hidden = true; r("start").hidden = false; r("stop").hidden = true;
+    };
+    sc.search = function () {
+      var q = r("search").value.trim().toLowerCase(), list = r("list");
+      if (q.length < 2) { list.innerHTML = ""; return; }
+      var hits = S.d.employees.filter(function (e) { return (e.name + " " + (e.email || "")).toLowerCase().indexOf(q) >= 0; }).slice(0, 6);
+      list.innerHTML = hits.map(function (e) { return '<div class="switch"><span style="flex:1">' + esc(e.name) + '<small>' + esc(e.email || "") + '</small></span>' + o.manual(e, sc) + '</div>'; }).join("") || '<p class="muted">No match.</p>';
+      list.querySelectorAll("[data-ci]").forEach(function (b) { b.onclick = function () { var e = S.d.employees.filter(function (x) { return x.id === b.getAttribute("data-ci"); })[0]; Promise.resolve(o.act(e, sc)).then(sc.search); }; });
+    };
+    return sc;
+  }
+
+  scanners.door = makeScanner("door", {
+    expect: "door", counterLabel: "Checked in",
+    count: doorCounts, warn: function () { return S.noCheckins ? '<div class="msg err">The check-in table is missing. Run supabase/migration-checkin.sql in the Supabase SQL editor, then refresh.</div>' : ""; },
+    blocked: function () { return S.noCheckins; },
+    manual: function (e) { var c = byId(S.d.checkins, "employee_id")[e.id]; return c ? '<span class="muted">in at ' + fmtTime(c.checked_in_at) + '</span>' : '<button class="sm" data-ci="' + esc(e.id) + '">Check in</button>'; },
+    act: function (e, sc) {
+      var done = byId(S.d.checkins, "employee_id")[e.id];
+      if (done) { sc.show("warn", e.name + " was already checked in at " + fmtTime(done.checked_in_at)); beep(false); return Promise.resolve(); }
+      return sb.from("checkins").upsert({ employee_id: e.id }, { onConflict: "employee_id", ignoreDuplicates: true }).then(function (r) {
+        if (r.error) throw r.error;
+        S.d.checkins.push({ employee_id: e.id, checked_in_at: new Date().toISOString() }); sc.refresh();
+        var tc = root.querySelector("#tilecheck"); if (tc) tc.textContent = S.d.checkins.length;
+        sc.show("ok", "Welcome, " + e.name + (e.role ? " (" + e.role + ")" : ""), function () {
+          sb.from("checkins").delete().eq("employee_id", e.id).then(function (x) {
+            if (x.error) return sc.show("err", x.error.message);
+            S.d.checkins = S.d.checkins.filter(function (c) { return c.employee_id !== e.id; }); sc.refresh(); sc.last = ""; sc.show("warn", "Check-in undone.");
+          });
+        }); beep(true);
+      }).catch(function (err) { sc.show("err", "Could not save: " + ((err && err.message) || "error")); beep(false); });
+    }
+  });
+
+  scanners.beone = makeScanner("beone", {
+    expect: "beone", counterLabel: "Inside Be-One now", modes: [{ k: "in", label: "Arrival at Be-One" }, { k: "out", label: "Back from Be-One" }],
+    count: function () { var m = scanMap(), n = 0; Object.keys(m).forEach(function (id) { if (m[id]["in"] && !m[id].out) n++; }); return String(n); },
+    warn: function () { return S.noGroups ? '<div class="msg err">Groups are not installed yet. Run supabase/migration-groups.sql, then refresh.</div>' : ""; },
+    blocked: function () { return S.noGroups; },
+    manual: function (e, sc) { var x = scanMap()[e.id] || {}; return x[sc.mode] ? '<span class="muted">' + (sc.mode === "in" ? "arrived" : "back") + ' at ' + fmtTime(x[sc.mode]) + '</span>' : '<button class="sm" data-ci="' + esc(e.id) + '">' + (sc.mode === "in" ? "Mark arrived" : "Mark back") + '</button>'; },
+    act: function (e, sc) {
+      var mode = sc.mode, sm = scanMap()[e.id] || {}, g = e.group_id ? byId(S.d.groups)[e.group_id] : null, gname = g ? g.name : "no group";
+      if (sm[mode]) { sc.show("warn", e.name + " (" + gname + ") was already scanned " + (mode === "in" ? "in" : "back") + " at " + fmtTime(sm[mode])); beep(false); return Promise.resolve(); }
+      return sb.from("visit_scans").upsert({ employee_id: e.id, kind: mode }, { onConflict: "employee_id,kind", ignoreDuplicates: true }).then(function (r) {
+        if (r.error) throw r.error;
+        S.d.scans.push({ employee_id: e.id, kind: mode, at: new Date().toISOString() });
+        var gi = g ? groupInfo(g) : null;
+        sc.refresh(); renderBoard();
+        sc.show(g ? "ok" : "warn", e.name + " · " + gname + (mode === "in" ? " arrived at Be-One" : " is back") + (gi ? " (" + (mode === "in" ? gi.A : gi.R) + "/" + gi.M + ")" : ": not in a group") + (mode === "out" && !sm["in"] ? " · no arrival scan" : ""), function () {
+          sb.from("visit_scans").delete().eq("employee_id", e.id).eq("kind", mode).then(function (x) {
+            if (x.error) return sc.show("err", x.error.message);
+            S.d.scans = S.d.scans.filter(function (c) { return !(c.employee_id === e.id && c.kind === mode); }); sc.last = ""; sc.refresh(); renderBoard(); sc.show("warn", "Scan undone.");
+          });
+        }); beep(true);
+      }).catch(function (err) { sc.show("err", "Could not save: " + ((err && err.message) || "error")); beep(false); });
+    }
+  });
+  function mountScanners() { scanners.door.mount(); scanners.beone.mount(); renderBoard(); }
+  function refreshScanners() { scanners.door.refresh(); scanners.beone.refresh(); }
+  function stopAll() { scanners.door.stop(); scanners.beone.stop(); }
 
   /* ---------- boot ---------- */
   function boot() {
@@ -348,6 +518,11 @@
     if (!S.ok || !S.d || !S.d.settings || S.d.settings.auto_match === undefined || document.hidden) return;
     sb.rpc("admin_run_tick").then(function (r) { if (r && r.data && r.data !== "idle" && r.data !== "busy") loadAll(); }, function () {});
   }, 60000);
-  window.__adminBoot = boot; window.__adminDoor = { handleCode: handleCode };
+  setInterval(function () {
+    if (!S.ok || !S.d || document.hidden) return;
+    if (S.tab === "groups") reloadScans().then(function () { renderBoard(); scanners.beone.refresh(); }, function () {});
+    else if (S.tab === "door") selectAll("checkins").then(function (r) { S.d.checkins = r; scanners.door.refresh(); }, function () {});
+  }, 15000);
+  window.__adminBoot = boot; window.__adminScan = scanners;
   boot();
 })();

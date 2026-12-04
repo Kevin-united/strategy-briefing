@@ -37,7 +37,7 @@
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function readToken() {
     var h = (location.hash || "").replace(/^#/, "");
-    if (h.indexOf("c=") === 0) h = h.slice(2);
+    if (h.indexOf("c=") === 0 || h.indexOf("b=") === 0) h = h.slice(2);
     h = h.trim().toLowerCase();
     if (/^[a-z0-9-]{3,64}$/.test(h)) {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}   // keep the code out of the address bar
@@ -178,12 +178,18 @@
   function slotById(id) { return S.data.slots.filter(function (s) { return s.id === id; })[0]; }
   function visitResultCard(d) {
     if (!d.visit) return '<div class="card"><div class="muted">' + t("visitPending") + '</div></div>';
-    return '<div class="card formcard"><div class="eyebrow">' + t("yourSlot") + '</div><div class="bigslot">' + esc(d.visit.label) + '</div><div class="muted">' + t("option", { n: d.visit.id }) + '</div></div>';
+    return '<div class="card formcard"><div class="eyebrow">' + t("yourSlot") + '</div><div class="bigslot">' + esc(d.visit.label) + '</div><div class="muted">' + t("option", { n: d.visit.id }) + '</div>' +
+      (d.group ? '<div class="eyebrow" style="margin-top:14px">' + t("yourGroup") + '</div><div style="font-size:18px;font-weight:300;letter-spacing:.04em">' + esc(d.group) + '</div>' : '') + '</div>';
+  }
+  function beoneQrCard() {
+    if (!window.EPQR || !S.token) return "";
+    var base = (cfg.APP_URL || (location.origin + location.pathname)).replace(/#.*$/, "");
+    return '<div class="card ticket"><div class="qr" role="img" aria-label="QR">' + window.EPQR.svg(base + "#b=" + S.token, { margin: 1 }) + '</div><div class="tinfo"><div class="eyebrow">' + t("beoneQrTitle") + '</div><div class="muted" style="margin-top:8px">' + t("beoneQrText") + '</div></div></div>';
   }
   function viewVisit() {
     var d = S.data, f = d.features, ranked = !!(d.ranking && d.ranking.length);
     var out = '<h2 class="sec" style="margin-top:6px">' + t("visitTitle") + '</h2>';
-    if (f.visit_result) return out + visitResultCard(d);
+    if (f.visit_result) return out + visitResultCard(d) + beoneQrCard();
     if (!f.visit_form && !ranked) return out + '<div class="card"><div class="muted">' + t("closedVisit") + '</div></div>';
     out += '<p class="muted">' + t("visitIntro") + '</p><div id="rank">' + S.order.map(function (id, idx) {
       var s = slotById(id);

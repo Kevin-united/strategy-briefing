@@ -18,13 +18,20 @@ Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `su
 6. **Admin** (`/admin.html`): sign in, import employees via CSV (`name,email,role,linkedin`), export "personal links", send them with a mail merge.
 
 ## Timeline in the control room
-1. Run the SQL files in this order: `schema.sql`, `migration-checkin.sql`, `migration-automatch.sql`. For the automatic matching, enable the **pg_cron** extension first (Database > Extensions), then run `migration-automatch.sql` (run it again if pg_cron was off the first time).
+1. Run the SQL files in this order: `schema.sql`, `migration-checkin.sql`, `migration-automatch.sql`, `migration-groups.sql`. For the automatic matching, enable the **pg_cron** extension first (Database > Extensions), then run `migration-automatch.sql` (run it again if pg_cron was off the first time).
 2. Both forms open (default). Employees fill in.
 3. **PowerMatch is automatic.** A job runs every minute. From 100 completed forms it pairs everybody (one PowerMatch each, a trio if the number is odd) and refreshes at 150, 200, ... Start and step are editable in the admin page, as is an on/off switch and "Run matching now".
 4. While "Show PowerMatch" is off, every refresh re-pairs everybody from scratch. Turn it on when you want employees to see their match. From then on the pairs are fixed, and people who complete the form later are paired with each other.
 5. Visit slots: when everyone has chosen, press **Preview assignment** then **Save this assignment**, then turn on "Show Be-One time slot". Export the CSV with the empty `group` column.
 
 Matching score = shared interests per corner (Fleet, Media, goals, recharge, motivators) plus similarity on 5 sliders; mentor/mentee goals complement each other. The matching runs inside the database (`ep_run_matching`) and gives the same result as `js/shared.js`; change the weights in both places. If pg_cron is not available, keep the admin page open: it triggers the same job once a minute. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
+
+## Be-One groups and the Be-One scan
+- The admin page has tabs: Overview, Employees, Door check-in, Be-One slots, Be-One groups, PowerMatch, Exports.
+- Groups are filled in by hand: export "Visit slots + group column (CSV)", fill in the `group` column, and import it in the Be-One groups tab (any CSV with `email` and `group` works). New group names are created automatically.
+- When the time slots are published, the Be-One tab in the employee app shows a second QR code (`...#b=CODE`) and the person's group. The door scanner only accepts the ticket QR, the Be-One scanner only the Be-One QR.
+- In the Be-One groups tab, choose "Arrival at Be-One" or "Back from Be-One" and scan. The group board shows per group: waiting, at Be-One, partly back or returned, with counts and times. "All arrived" / "All back" / "Reset" are shortcuts per group; "Returned" appears when every member is scanned back.
+- The board refreshes every 15 seconds, so several admins can scan on different phones.
 
 ## QR ticket and door check-in
 - Every employee sees a QR code ("Your ticket") on the home screen of their personal link. It contains their personal link.

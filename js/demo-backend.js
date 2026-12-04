@@ -50,7 +50,7 @@
       if (st.features.visit_result) {
         if (!st.assign) computeResults(st);
         var s = SLOTS.filter(function (x) { return x.id === st.assign[k]; })[0];
-        res.visit = s || null;
+        res.visit = s || null; res.group = "Group 2";
       }
       save(st); return ok(res);
     }
