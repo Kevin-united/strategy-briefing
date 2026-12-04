@@ -29,10 +29,10 @@
     return step();
   }
   function loadAll() {
-    return Promise.all([selectAll("employees"), selectAll("profiles"), selectAll("visit_prefs"), selectAll("visit_assignments"), selectAll("matches"), selectAll("visit_slots"), sb.from("settings").select("*").eq("id", 1).single()])
+    return Promise.all([selectAll("employees"), selectAll("profiles"), selectAll("visit_prefs"), selectAll("visit_assignments"), selectAll("matches"), selectAll("visit_slots"), sb.from("settings").select("*").eq("id", 1).single(), selectAll("checkins").catch(function () { S.noCheckins = true; return []; })])
       .then(function (r) {
         if (r[6].error) throw r[6].error;
-        S.d = { employees: r[0], profiles: r[1], prefs: r[2], assigns: r[3], matches: r[4], slots: r[5].sort(function (a, b) { return a.id - b.id; }), features: r[6].data.features };
+        S.d = { checkins: r[7], employees: r[0], profiles: r[1], prefs: r[2], assigns: r[3], matches: r[4], slots: r[5].sort(function (a, b) { return a.id - b.id; }), features: r[6].data.features };
         S.loading = false; render();
       });
   }
@@ -76,10 +76,12 @@
     var d = S.d, emp = d.employees, prof = byId(d.profiles, "employee_id"), pref = byId(d.prefs, "employee_id"), asg = byId(d.assigns, "employee_id");
     var complete = d.profiles.filter(function (p) { return EP.isComplete(p.answers); }).length;
     var matched = {}; d.matches.forEach(function (m) { matched[m.employee_id] = 1; });
-    var tiles = [[emp.length, "Employees"], [complete, "Form completed"], [d.prefs.length, "Visit time chosen"], [Object.keys(matched).length, "PowerMatch saved"], [d.assigns.length, "Visit assigned"]];
+    var tiles = [[emp.length, "Employees"], [complete, "Form completed"], [d.prefs.length, "Visit time chosen"], [Object.keys(matched).length, "PowerMatch saved"], [d.assigns.length, "Visit assigned"], [d.checkins.length, "Checked in"]];
+    var ci = byId(d.checkins, "employee_id");
     var out = '<div class="admhead"><div><div class="eyebrow">Energy Passport</div><h1 class="display" style="font-size:24px;margin-top:8px">Control room</h1></div><div><button class="ghost sm" id="refresh">Refresh</button> <button class="ghost sm" id="logout">Sign out</button></div></div>';
     if (S.msg) out += '<div class="msg ' + S.msg.kind + '">' + esc(S.msg.text) + '</div>';
-    out += '<div class="tiles">' + tiles.map(function (t) { return '<div class="tile"><div class="n">' + t[0] + '</div><div class="l">' + t[1] + '</div></div>'; }).join("") + '</div>';
+    out += '<div class="tiles">' + tiles.map(function (t) { return '<div class="tile"><div class="n"' + (t[1] === "Checked in" ? ' id="tilecheck"' : '') + '>' + t[0] + '</div><div class="l">' + t[1] + '</div></div>'; }).join("") + '</div>';
+    out += '<h2 class="sec">Door check-in</h2><div id="doorbox"></div>';
 
     /* phases */
     var F = d.features, sw = [["match_form", "PowerMatch form is open", "Employees can fill in and edit their answers."], ["visit_form", "Visit time form is open", "Employees can rank the three Be-One time slots."],
@@ -94,10 +96,10 @@
       '<label class="btn sm">Import CSV<input type="file" id="csv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="tpl">Download template</button>' +
       '<button class="ghost sm" id="links">Export personal links (CSV)</button><input type="text" id="filter" placeholder="Search name or email" value="' + esc(S.filter) + '" style="max-width:260px;padding:10px 14px"></div>' +
       '<p class="muted" style="margin:0 0 12px">CSV columns: <b>name, email, role, linkedin</b>. Existing emails are skipped. Every new employee gets a unique random code and link.</p>' +
-      '<div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Form</th><th>Visit choice</th><th>Slot</th><th>PowerMatch</th><th></th></tr></thead><tbody>' +
+      '<div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Form</th><th>Visit choice</th><th>Slot</th><th>PowerMatch</th><th>Door</th><th></th></tr></thead><tbody>' +
       rows.slice(0, 300).map(function (e) {
         var p = prof[e.id], pr = pref[e.id], a = asg[e.id], ms = (mt[e.id] || []).map(function (id) { return eById[id] ? eById[id].name : "?"; }).join(", ");
-        return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.email) + '</td><td>' + (p && EP.isComplete(p.answers) ? "✓" : "–") + '</td><td>' + (pr ? esc(pr.ranking.join(" › ")) : "–") + '</td><td>' + (a ? "Option " + a.slot_id : "–") + '</td><td>' + esc(ms || "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
+        return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.email) + '</td><td>' + (p && EP.isComplete(p.answers) ? "✓" : "–") + '</td><td>' + (pr ? esc(pr.ranking.join(" › ")) : "–") + '</td><td>' + (a ? "Option " + a.slot_id : "–") + '</td><td>' + esc(ms || "–") + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
       }).join("") + '</tbody></table></div>' + (rows.length > 300 ? '<p class="muted">Showing 300 of ' + rows.length + '. Use the search box.</p>' : '') + '</div>';
 
     /* visit slots + assignment */
@@ -139,7 +141,7 @@
     on("#login", function () {
       sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) return msg("err", r.error.message); boot(); });
     });
-    on("#logout", function () { sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; S.msg = null; render(); }); });
+    on("#logout", function () { stopCam(); sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; S.msg = null; render(); }); });
     on("#refresh", function () { loadAll().then(function () { msg("ok", "Refreshed."); }, fail); });
     all("[data-feat]").forEach(function (c) {
       c.onchange = function () {
@@ -184,6 +186,18 @@
       sb.from("matches").delete().not("employee_id", "is", null).then(function (r) { if (r && r.error) throw r.error; return chunked(mp.rows, function (part) { return sb.from("matches").insert(part); }); })
         .then(function () { S.preview.match = null; return loadAll(); }).then(function () { msg("ok", "Matching saved. Turn on 'Show PowerMatch to employees' when you are ready."); }, fail);
     });
+    mountDoor();
+    on("#exdoor", function () {
+      var c = byId(S.d.checkins, "employee_id");
+      download("attendance.csv", toCsv([["name", "email", "checked_in", "time"]].concat(S.d.employees.map(function (e) { return [e.name, e.email, c[e.id] ? "yes" : "no", c[e.id] ? c[e.id].checked_in_at : ""]; }))));
+    });
+    on("#qrsheet", function () {
+      if (!window.EPQR) return msg("err", "QR library not loaded.");
+      var w = window.open("", "_blank"); if (!w) return msg("err", "Allow pop-ups to open the printable sheet.");
+      var cells = S.d.employees.map(function (e) { return '<div class="c">' + window.EPQR.svg(linkFor(e), { margin: 1 }) + '<div class="n">' + esc(e.name) + '</div></div>'; }).join("");
+      w.document.write('<!DOCTYPE html><title>QR codes</title><style>body{font-family:Arial,sans-serif;margin:16px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.c{border:1px solid #ccc;padding:8px;text-align:center;break-inside:avoid}.c svg{width:100%;height:auto}.n{font-size:13px;margin-top:4px}@media print{button{display:none}}</style><button onclick="print()">Print</button><div class="g">' + cells + '</div>');
+      w.document.close();
+    });
     on("#exmatch", function () {
       var e = byId(S.d.employees);
       download("powermatches.csv", toCsv([["name", "email", "powermatch", "powermatch_email", "fit", "in_common"]].concat(S.d.matches.map(function (m) { var a = e[m.employee_id], b = e[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; }))));
@@ -215,6 +229,96 @@
     fr.readAsText(file);
   }
 
+  /* ---------- door check-in (camera scanner + manual fallback) ---------- */
+  var door = { node: null, stream: null, timer: null, last: "", lastAt: 0 };
+  function fmtTime(ts) { try { return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
+  function doorCounts() { return S.d.checkins.length + " / " + S.d.employees.length; }
+  function mountDoor() {
+    var box = root.querySelector("#doorbox"); if (!box) return;
+    if (!door.node) {
+      door.node = document.createElement("div"); door.node.className = "card";
+      door.node.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><div class="tile" style="padding:10px 18px"><div class="n" id="dcount" style="font-size:24px"></div><div class="l">Checked in</div></div>' +
+        '<button class="sm" id="dstart">Start camera</button><button class="ghost sm" id="dstop" hidden>Stop camera</button></div>' +
+        '<div id="dwarn"></div><div id="dcam" hidden style="max-width:420px;border-radius:14px;overflow:hidden;border:1px solid var(--line);margin-bottom:12px"><video id="dvideo" playsinline muted style="width:100%;display:block"></video></div>' +
+        '<canvas id="dcanvas" hidden></canvas><div id="dres" class="msg" hidden style="font-size:16px"></div>' +
+        '<input type="text" id="dsearch" placeholder="No QR? Search a name or email" style="max-width:320px;margin-top:6px"><div id="dlist"></div>';
+      door.node.querySelector("#dstart").onclick = startCam;
+      door.node.querySelector("#dstop").onclick = stopCam;
+      door.node.querySelector("#dsearch").oninput = doorSearch;
+    }
+    box.appendChild(door.node);
+    if (door.stream) { try { door.node.querySelector("#dvideo").play(); } catch (e) {} }
+    door.node.querySelector("#dcount").textContent = doorCounts();
+    door.node.querySelector("#dwarn").innerHTML = S.noCheckins ? '<div class="msg err">The check-in table is missing. Run supabase/migration-checkin.sql in the Supabase SQL editor, then refresh.</div>' : "";
+  }
+  function showRes(kind, text, undoId) {
+    var el = door.node.querySelector("#dres"); el.hidden = false; el.className = "msg " + (kind === "ok" ? "ok" : "err");
+    el.style.borderColor = kind === "warn" ? "#e8b25a" : ""; el.style.color = kind === "warn" ? "#e8b25a" : "";
+    el.innerHTML = esc(text) + (undoId ? ' <button class="ghost sm" id="dundo" style="margin-left:10px">Undo</button>' : "");
+    if (undoId) el.querySelector("#dundo").onclick = function () { undoCheckin(undoId); };
+  }
+  function beep(ok) { try { var C = window.AudioContext || window.webkitAudioContext, a = new C(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(function () { o.stop(); a.close(); }, ok ? 120 : 300); } catch (e) {} try { navigator.vibrate && navigator.vibrate(ok ? 80 : [120, 60, 120]); } catch (e) {} }
+  function tokenFrom(text) {
+    var t = String(text || "").trim(), i = t.indexOf("#"); if (i >= 0) t = t.slice(i + 1); if (t.indexOf("c=") === 0) t = t.slice(2);
+    return /^[A-Za-z0-9]{6,32}$/.test(t) ? t.toLowerCase() : null;
+  }
+  function checkInEmployee(e, via) {
+    var done = byId(S.d.checkins, "employee_id")[e.id];
+    if (done) { showRes("warn", e.name + " was already checked in at " + fmtTime(done.checked_in_at), null); beep(false); return Promise.resolve(); }
+    return sb.from("checkins").upsert({ employee_id: e.id }, { onConflict: "employee_id", ignoreDuplicates: true }).then(function (r) {
+      if (r.error) throw r.error;
+      S.d.checkins.push({ employee_id: e.id, checked_in_at: new Date().toISOString() });
+      door.node.querySelector("#dcount").textContent = doorCounts();
+      var tc = root.querySelector("#tilecheck"); if (tc) tc.textContent = S.d.checkins.length;
+      showRes("ok", "Welcome, " + e.name + (e.role ? " (" + e.role + ")" : ""), e.id); beep(true);
+    }).catch(function (err) { showRes("err", "Could not save: " + ((err && err.message) || "error")); beep(false); });
+  }
+  function undoCheckin(id) {
+    sb.from("checkins").delete().eq("employee_id", id).then(function (r) {
+      if (r.error) return showRes("err", r.error.message);
+      S.d.checkins = S.d.checkins.filter(function (c) { return c.employee_id !== id; });
+      door.node.querySelector("#dcount").textContent = doorCounts(); door.last = ""; showRes("warn", "Check-in undone.");
+    });
+  }
+  function handleCode(text) {
+    var tok = tokenFrom(text), now = Date.now();
+    if (!tok) return;
+    if (tok === door.last && now - door.lastAt < 4000) return;
+    door.last = tok; door.lastAt = now;
+    var e = S.d.employees.filter(function (x) { return String(x.token).toLowerCase() === tok; })[0];
+    if (!e) { showRes("err", "Unknown code. Not on the guest list."); beep(false); return; }
+    checkInEmployee(e);
+  }
+  function startCam() {
+    if (S.noCheckins) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showRes("err", "Camera not available here (HTTPS and a camera are required). Use the search box below.");
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (st) {
+      door.stream = st; var v = door.node.querySelector("#dvideo"); v.srcObject = st; v.play();
+      door.node.querySelector("#dcam").hidden = false; door.node.querySelector("#dstart").hidden = true; door.node.querySelector("#dstop").hidden = false;
+      var cv = door.node.querySelector("#dcanvas"), ctx = cv.getContext("2d", { willReadFrequently: true });
+      door.timer = setInterval(function () {
+        if (!v.videoWidth || !window.jsQR) return;
+        var sc = Math.min(1, 640 / v.videoWidth); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+        ctx.drawImage(v, 0, 0, cv.width, cv.height);
+        var img = ctx.getImageData(0, 0, cv.width, cv.height), res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+        if (res && res.data) handleCode(res.data);
+      }, 200);
+    }).catch(function () { showRes("err", "Camera blocked. Allow camera access in the browser, or use the search box."); });
+  }
+  function stopCam() {
+    clearInterval(door.timer); door.timer = null;
+    if (door.stream) door.stream.getTracks().forEach(function (t) { t.stop(); }); door.stream = null;
+    if (!door.node) return;
+    door.node.querySelector("#dcam").hidden = true; door.node.querySelector("#dstart").hidden = false; door.node.querySelector("#dstop").hidden = true;
+  }
+  function doorSearch() {
+    var q = door.node.querySelector("#dsearch").value.trim().toLowerCase(), list = door.node.querySelector("#dlist");
+    if (q.length < 2) { list.innerHTML = ""; return; }
+    var hits = S.d.employees.filter(function (e) { return (e.name + " " + (e.email || "")).toLowerCase().indexOf(q) >= 0; }).slice(0, 6), ci = byId(S.d.checkins, "employee_id");
+    list.innerHTML = hits.map(function (e) { return '<div class="switch"><span style="flex:1">' + esc(e.name) + '<small>' + esc(e.email || "") + '</small></span>' + (ci[e.id] ? '<span class="muted">in at ' + fmtTime(ci[e.id].checked_in_at) + '</span>' : '<button class="sm" data-ci="' + esc(e.id) + '">Check in</button>') + '</div>'; }).join("") || '<p class="muted">No match.</p>';
+    list.querySelectorAll("[data-ci]").forEach(function (b) { b.onclick = function () { var e = S.d.employees.filter(function (x) { return x.id === b.getAttribute("data-ci"); })[0]; checkInEmployee(e).then(doorSearch); }; });
+  }
+
   /* ---------- boot ---------- */
   function boot() {
     if (!sb) { S.loading = false; root.innerHTML = '<div class="login"><p class="muted">Set SUPABASE_URL and SUPABASE_ANON_KEY in js/config.js first (and set DEMO to false).</p></div>'; return; }
@@ -227,6 +331,6 @@
       });
     }).catch(fail);
   }
-  window.__adminBoot = boot;
+  window.__adminBoot = boot; window.__adminDoor = { handleCode: handleCode };
   boot();
 })();

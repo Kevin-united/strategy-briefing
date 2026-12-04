@@ -84,3 +84,8 @@ details.demo{margin:28px 0 0;border:1px dashed var(--line);border-radius:14px;pa
 details.demo summary{cursor:pointer;color:var(--mut);letter-spacing:.2em;text-transform:uppercase;font-size:10px;font-weight:500}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .loading{padding:90px 24px;text-align:center}
+
+.ticket{display:flex;gap:18px;align-items:center}
+.ticket .qr{width:124px;height:124px;flex:none;background:#fff;border-radius:12px;padding:6px;box-shadow:0 0 28px rgba(255,170,60,.18)}
+.ticket .qr svg{width:100%;height:100%;display:block}
+.ticket h3{margin:6px 0 4px;font-size:18px;font-weight:300;letter-spacing:.04em}

@@ -106,6 +106,7 @@
   function viewHome() {
     var d = S.data, f = d.features, done = EP.isComplete(d.profile), ranked = !!(d.ranking && d.ranking.length);
     var out = hero(false, t("hello", { name: (d.me.name || "").split(" ")[0] })) + '<main>';
+    out += ticketCard(d);
     out += '<h2 class="sec">' + t("todo") + '</h2>';
     var mk = done ? "done" : f.match_form ? "todo" : "closed";
     out += '<div class="card formcard"><div class="top"><div class="iconbox">' + ic("match", 22) + '</div>' + statusPill(mk) + '</div><h3>' + t("cardMatchTitle") + '</h3><div class="muted" style="margin-bottom:14px">' + t("cardMatchText") + '</div>' +
@@ -125,6 +126,11 @@
     out += soonCard("clock", t("soonProgramme"), t("soonProgrammeText")) + soonCard("grid", t("soonCorners"), t("soonCornersText"));
     if (cfg.DEMO) out += demoPanel();
     return out + '</main>';
+  }
+  function ticketCard(d) {
+    if (!window.EPQR || !S.token) return "";
+    var base = (cfg.APP_URL || (location.origin + location.pathname)).replace(/#.*$/, "");
+    return '<div class="card ticket"><div class="qr" role="img" aria-label="QR">' + window.EPQR.svg(base + "#" + S.token, { margin: 1 }) + '</div><div class="tinfo"><div class="eyebrow">' + t("ticketTitle") + '</div><h3>' + esc(d.me.name) + '</h3><div class="muted">' + t("ticketText") + '</div></div></div>';
   }
   function demoPanel() {
     var f = DEMO.features();

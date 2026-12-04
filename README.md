@@ -24,6 +24,14 @@ Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `su
 
 Matching: one PowerMatch per employee (a trio if the number is odd). Score = shared interests per corner (Fleet, Media, goals, recharge, motivators) plus similarity on 5 sliders; mentor/mentee goals complement each other. Employees without a completed form are skipped. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
 
+## QR ticket and door check-in
+- Every employee sees a QR code ("Your ticket") on the home screen of their personal link. It contains their personal link.
+- Run `supabase/migration-checkin.sql` once in the Supabase SQL editor (creates the `checkins` table, admin-only).
+- At the door, open `admin.html` on a phone or laptop, press **Start camera** in "Door check-in" and scan. Green = welcome, amber = already checked in, red = unknown code. Undo is available. Without a QR: search by name and check in manually.
+- Camera needs HTTPS (Netlify is). Exports: attendance CSV and a printable sheet with all QR codes.
+- The QR equals the personal link, so a photo of someone's QR gives the same access as their link.
+- Third-party libraries in `js/vendor/`: jsQR (Apache-2.0) and qrcode-generator (MIT).
+
 ## Security and privacy
 - No table is readable by the public key. Employees only call 3 functions (`app_state`, `save_profile`, `save_visit_prefs`), each limited to the owner of the token. Admin uses Supabase Auth + the `admins` table.
 - The code/link is a secret: anyone with it can act as that employee. Tell people not to forward it. Tokens are random (12 chars); rotate one with `update employees set token = new_token() where email = '...';`.

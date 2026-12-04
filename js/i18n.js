@@ -4,7 +4,7 @@
     en: {
       loginTitle: "Welcome", loginText: "Open your personal link, or type your personal code.",
       codePlaceholder: "Your code", open: "Open", invalidCode: "That code was not recognised. Check your link or code.",
-      hello: "Hi {name}", todo: "To fill in", soon: "Coming soon",
+      hello: "Hi {name}", ticketTitle: "Your ticket", ticketText: "Show this QR code at the door on the night. Turn up your screen brightness.", todo: "To fill in", soon: "Coming soon",
       cardMatchTitle: "Find your PowerMatch", cardMatchText: "Answer five short questions and we pair you with a colleague who shares your energy.",
       cardVisitTitle: "Choose your Be-One visit", cardVisitText: "Rank the three time slots from most to least convenient.",
       statusTodo: "To do", statusDone: "Done", statusClosed: "Closed",
@@ -32,7 +32,7 @@
     nl: {
       loginTitle: "Welkom", loginText: "Open je persoonlijke link, of typ je persoonlijke code.",
       codePlaceholder: "Je code", open: "Openen", invalidCode: "Die code werd niet herkend. Controleer je link of code.",
-      hello: "Hoi {name}", todo: "In te vullen", soon: "Binnenkort",
+      hello: "Hoi {name}", ticketTitle: "Jouw ticket", ticketText: "Toon deze QR-code aan de deur op de avond zelf. Zet je schermhelderheid hoog.", todo: "In te vullen", soon: "Binnenkort",
       cardMatchTitle: "Vind je PowerMatch", cardMatchText: "Beantwoord vijf korte vragen en we koppelen je aan een collega met dezelfde energie.",
       cardVisitTitle: "Kies je Be-One-bezoek", cardVisitText: "Rangschik de drie tijdsloten van meest naar minst geschikt.",
       statusTodo: "Te doen", statusDone: "Klaar", statusClosed: "Gesloten",
