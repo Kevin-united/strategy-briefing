@@ -3,10 +3,17 @@
   "use strict";
   var cfg = window.APP_CONFIG || {}, EP = window.EP, root = document.getElementById("root");
   var sb = (window.supabase && cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY) ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : (window.__ADMIN_TEST_CLIENT || null);
-  var S = { tab: "overview", selGroup: null, user: null, ok: false, loading: true, d: null, msg: null, preview: { visit: null }, filter: "", busy: false };
+  var S = { tab: "home", pf: "all", loginMsg: "", selGroup: null, user: null, ok: false, loading: true, d: null, msg: null, preview: { visit: null }, filter: "", busy: false };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function msg(kind, text) { S.msg = text ? { kind: kind, text: text } : null; render(); }
+  var toastT;
+  function msg(kind, text) {
+    var el = document.getElementById("toast");
+    if (!el) { el = document.createElement("div"); el.id = "toast"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+    if (!text) { el.hidden = true; return; }
+    el.className = "toast2 " + (kind === "err" ? "err" : "ok"); el.textContent = text; el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { el.hidden = true; }, kind === "err" ? 9000 : 4500);
+  }
   function pct(x) { return Math.round(Math.sqrt(Math.max(0, x)) * 100) + "%"; }
   function labelOf(k) { var l = EP.LABELS[k]; return l ? l.en : k; }
 
@@ -64,120 +71,286 @@
   }
   function byId(list, key) { var m = {}; list.forEach(function (x) { m[x[key || "id"]] = x; }); return m; }
 
-  /* ---------- views ---------- */
+  var CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  /* ---------- small UI helpers ---------- */
+  function pl(kind, text) { return '<span class="pill ' + kind + '">' + text + '</span>'; }
+  function card(title, sub, body, cls) { return '<section class="card2' + (cls ? " " + cls : "") + '">' + (title ? '<div class="ch"><h3>' + title + '</h3>' + (sub ? '<p>' + sub + '</p>' : '') + '</div>' : '') + body + '</section>'; }
+  function intro(title, text) { return '<header class="pg"><h2>' + title + '</h2><p>' + text + '</p></header>'; }
+  function callout(kind, html) { return '<div class="callout ' + kind + '">' + html + '</div>'; }
+  function bar(v, t, label) { var p = t ? Math.min(100, Math.round(v / t * 100)) : 0; return '<div class="bar-row"><div class="bar" role="progressbar" aria-valuenow="' + v + '" aria-valuemin="0" aria-valuemax="' + t + '"><i style="width:' + p + '%"></i></div><span>' + label + '</span></div>'; }
+  function goBtn(tab, label, cls, pf) { return '<button class="' + (cls || "ghost") + ' sm" data-goto="' + tab + '"' + (pf ? ' data-pf="' + pf + '"' : "") + '>' + label + '</button>'; }
+  function expBtn(id, label, cls) { return '<button class="' + (cls || "ghost") + ' sm" data-export="' + id + '">' + label + '</button>'; }
+  function sinceNow(ts) { return ts ? new Date(ts).toLocaleString() : "never"; }
+
+  function stats() {
+    var d = S.d, n = d.employees.length, sm = scanMap(), inside = 0, paired = {};
+    Object.keys(sm).forEach(function (id) { if (sm[id]["in"] && !sm[id].out) inside++; });
+    d.matches.forEach(function (m) { paired[m.employee_id] = 1; });
+    return {
+      n: n, complete: d.profiles.filter(function (p) { return EP.isComplete(p.answers); }).length, chosen: d.prefs.length,
+      paired: Object.keys(paired).length, assigned: d.assigns.length, groups: (d.groups || []).length, grouped: d.employees.filter(function (e) { return e.group_id; }).length,
+      door: d.checkins.length, inside: inside, F: d.features, am: (d.settings && d.settings.auto_match) || { enabled: true, min: 100, step: 50 }, hasAuto: !!(d.settings && d.settings.auto_match !== undefined)
+    };
+  }
+
+  /* ---------- employee-app switches ---------- */
+  var FEATS = {
+    match_form: ["PowerMatch form", "Employees answer five short questions. Turn off to lock their answers, for example after the deadline."],
+    visit_form: ["Be-One time form", "Employees rank the three Be-One time options. Turn off to lock their choices."],
+    match_result: ["Show PowerMatch", "Employees see who their PowerMatch is. Turn on when you want to reveal the matches. Once it is on, existing pairs no longer change."],
+    visit_result: ["Show Be-One time, group and QR code", "Employees see their Be-One time, their group and their Be-One QR code. Turn on after you saved the assignment and imported the groups."]
+  };
+  function switches(keys) {
+    return keys.map(function (k) {
+      var on = !!S.d.features[k];
+      return '<label class="tog"><input type="checkbox" data-feat="' + k + '"' + (on ? " checked" : "") + '><span class="sw"></span><span><b>' + FEATS[k][0] + '</b><small>' + FEATS[k][1] + '</small></span><span class="st">' + (on ? pl("ok", "On") : pl("dim", "Off")) + '</span></label>';
+    }).join("");
+  }
+
+  /* ---------- login ---------- */
   function viewLogin() {
-    return '<div class="login"><div class="eyebrow">Energy Passport</div><h1 class="display" style="font-size:22px">Control room</h1>' +
-      '<input type="email" id="em" placeholder="Email" autocomplete="username"><input type="password" id="pw" placeholder="Password" autocomplete="current-password">' +
-      (S.msg ? '<div class="msg ' + S.msg.kind + '">' + esc(S.msg.text) + '</div>' : '') + '<button id="login">Sign in</button></div>';
+    return '<div class="login"><div><div class="eyebrow">Energy Passport</div><h1>Control room</h1></div><p class="muted" style="margin:0">Sign in with your admin account. This page is for organisers only; employees use their personal link.</p>' +
+      '<div class="field"><label for="em">Email</label><input type="email" id="em" autocomplete="username"></div><div class="field"><label for="pw">Password</label><input type="password" id="pw" autocomplete="current-password"></div>' +
+      (S.loginMsg ? '<div class="msg err">' + esc(S.loginMsg) + '</div>' : '') + '<button id="login">Sign in</button></div>';
   }
-  function viewDenied() { return '<div class="login"><h1 class="display" style="font-size:20px">No access</h1><p class="muted">This account is not an admin. Ask an admin to add it to the admins table.</p><button class="ghost" id="logout">Sign out</button></div>'; }
+  function viewDenied() {
+    return '<div class="login"><h1>No access</h1><p class="muted" style="margin:0">You are signed in as <b>' + esc(S.user && S.user.email) + '</b>, but this account is not an administrator yet. Add it in Supabase (SQL editor):</p>' +
+      '<code style="display:block;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:12px;white-space:pre-wrap">insert into public.admins (user_id) select id from auth.users where email = \'' + esc(S.user && S.user.email) + '\';</code><button class="ghost" id="logout">Sign out</button></div>';
+  }
 
-  function viewMain() {
-    var d = S.d, emp = d.employees, prof = byId(d.profiles, "employee_id"), pref = byId(d.prefs, "employee_id"), asg = byId(d.assigns, "employee_id");
-    var complete = d.profiles.filter(function (p) { return EP.isComplete(p.answers); }).length;
-    var matched = {}; d.matches.forEach(function (m) { matched[m.employee_id] = 1; });
-    var tiles = [[emp.length, "Employees"], [complete, "Form completed"], [d.prefs.length, "Visit time chosen"], [Object.keys(matched).length, "PowerMatch saved"], [d.assigns.length, "Visit assigned"], [d.checkins.length, "Checked in"]];
-    var ci = byId(d.checkins, "employee_id");
-    var out = '<div class="admhead"><div><div class="eyebrow">Energy Passport</div><h1 class="display" style="font-size:24px;margin-top:8px">Control room</h1></div><div><button class="ghost sm" id="refresh">Refresh</button> <button class="ghost sm" id="logout">Sign out</button></div></div>';
-    if (S.msg) out += '<div class="msg ' + S.msg.kind + '">' + esc(S.msg.text) + '</div>';
-    var C = { head: out }; out = "";
-    out += '<div class="tiles">' + tiles.map(function (t) { return '<div class="tile"><div class="n"' + (t[1] === "Checked in" ? ' id="tilecheck"' : '') + '>' + t[0] + '</div><div class="l">' + t[1] + '</div></div>'; }).join("") + '</div>';
-    C.tiles = out; out = "";
-    out += '<h2 class="sec">Door check-in</h2><div id="doorbox"></div>';
+  /* ---------- Home ---------- */
+  function viewHome(st) {
+    var out = intro("Welcome to the control room", "From here you run the Be-One event: invite employees, collect their answers, pair them, give everyone a time, and check people in on the night. Work through the steps from top to bottom. Each step says what to do and shows when it is done.");
+    var none = st.n === 0, F = st.F;
+    var S1 = { done: pl("ok", "Done"), prog: pl("now", "In progress"), todo: pl("dim", "To do"), locked: pl("dim", "Start with step 1"), manual: pl("dim", "Your step") };
+    var steps = [];
+    steps.push({ t: "Add your employees", s: none ? "todo" : "done", p: none ? "Upload a CSV file with a name and email for everyone. Each person automatically gets a personal link. There are no passwords." : st.n + " people added. Each has a personal link. Late joiners can be added with another CSV; existing emails are skipped.", a: goBtn("people", none ? "Add people" : "Open People", none ? "" : "ghost") });
+    steps.push({ t: "Send everyone their personal link", s: none ? "locked" : "manual", p: "Download the list of links and send each person their own link, for example with a mail merge. The app does not send emails itself.", a: expBtn("links", "Download personal links") });
+    steps.push({ t: "Employees fill in the two forms", s: none ? "locked" : (st.complete >= st.n && st.chosen >= st.n ? "done" : (st.complete + st.chosen > 0 ? "prog" : "todo")),
+      p: "Each employee answers the PowerMatch questions and ranks the three Be-One time options.", bars: [bar(st.complete, st.n, st.complete + " of " + st.n + " completed the PowerMatch form"), bar(st.chosen, st.n, st.chosen + " of " + st.n + " chose their Be-One time")],
+      a: goBtn("people", "See who is missing", "ghost", "noform") });
+    steps.push({ t: "PowerMatch pairs people automatically", s: none ? "locked" : (st.paired > 0 ? (st.paired >= st.complete && st.complete > 0 ? "done" : "prog") : (st.complete > 0 ? "prog" : "todo")),
+      p: "Each employee is paired with one colleague who shares interests and goals. This starts by itself at " + st.am.min + " completed forms and is refreshed every " + st.am.step + " forms. You do not have to do anything.",
+      bars: [st.paired > 0 ? bar(st.paired, st.complete || st.n, st.paired + " people paired") : bar(st.complete, st.am.min, st.complete + " of " + st.am.min + " completed forms needed to start")], a: goBtn("match", "Open PowerMatch") });
+    steps.push({ t: "Give everyone a Be-One time and a group", s: none ? "locked" : (st.assigned >= st.n && st.n > 0 && st.grouped > 0 ? "done" : (st.assigned > 0 || st.grouped > 0 ? "prog" : "todo")),
+      p: "When everyone has chosen, assign the times: everybody gets their highest-ranked option that still has room. Then put people in groups by importing a CSV.", bars: [bar(st.assigned, st.n, st.assigned + " of " + st.n + " have a time"), bar(st.grouped, st.n, st.grouped + " of " + st.n + " are in a group")],
+      a: goBtn("slots", "Time slots") + goBtn("beone", "Be-One groups") });
+    steps.push({ t: "Reveal the results to employees", s: none ? "locked" : (F.match_result && F.visit_result ? "done" : (F.match_result || F.visit_result ? "prog" : "todo")),
+      p: "Employees only see their PowerMatch, Be-One time and group when you switch them on. Use the switches further down this page.", a: "" });
+    steps.push({ t: "On the night: check-in and Be-One", s: none ? "locked" : (st.door > 0 ? "prog" : "todo"),
+      p: "At the entrance, scan each guest's ticket QR. At Be-One, scan the Be-One QR when a group arrives and again when it returns. The group board shows where every group is.", bars: [bar(st.door, st.n, st.door + " of " + st.n + " checked in"), '<div class="help">' + st.inside + ' people are inside Be-One right now.</div>'],
+      a: goBtn("door", "Open Door") + goBtn("beone", "Open Be-One groups") });
+    out += '<div class="steps2">' + steps.map(function (x, i) {
+      return '<div class="step ' + (x.s === "done" ? "done" : x.s === "prog" ? "prog" : x.s === "locked" ? "locked" : "") + '"><div class="num">' + (x.s === "done" ? CHECK : (i + 1)) + '</div><div><h4>' + x.t + '</h4><p>' + x.p + '</p>' + (x.bars || []).join("") + (x.a ? '<div class="acts">' + x.a + '</div>' : '') + '</div><div class="state">' + S1[x.s] + '</div></div>';
+    }).join("") + '</div>';
+    out += '<h2 class="pg-h">What employees can do and see</h2>' + card("Forms", "What employees can fill in right now. Changes apply immediately in the employee app.", switches(["match_form", "visit_form"])) +
+      card("Results", "What employees can see. Keep these off until the results are ready.", switches(["match_result", "visit_result"]));
+    out += '<details class="more"><summary>What do the terms mean?</summary><div class="in"><dl class="gl">' +
+      '<dt>Personal link</dt><dd>A web address that is unique per employee. Opening it signs them in. Treat it like a password.</dd>' +
+      '<dt>PowerMatch</dt><dd>The one colleague an employee is paired with, based on the answers in the form.</dd>' +
+      '<dt>Time slot</dt><dd>One of the three Be-One visit times. Employees rank them; you assign one to each person.</dd>' +
+      '<dt>Group</dt><dd>People who visit Be-One together. You fill in group names yourself via a CSV file.</dd>' +
+      '<dt>Ticket QR</dt><dd>The QR code in the employee app that you scan at the entrance (Door).</dd>' +
+      '<dt>Be-One QR</dt><dd>A second QR code, shown once times are published, that you scan when a group arrives at Be-One and when it returns.</dd></dl></div></details>';
+    return out;
+  }
 
-    C.door = out; out = "";
-    /* phases */
-    var F = d.features, sw = [["match_form", "PowerMatch form is open", "Employees can fill in and edit their answers."], ["visit_form", "Visit time form is open", "Employees can rank the three Be-One time slots."],
-      ["match_result", "Show PowerMatch to employees", "Turn on when employees may see their PowerMatch. Until then the matching can still be refreshed."], ["visit_result", "Show Be-One time slot to employees", "Turn on after you saved the assignment."]];
-    out += '<h2 class="sec">Phases</h2><div class="card">' + sw.map(function (s) { return '<label class="switch"><input type="checkbox" data-feat="' + s[0] + '"' + (F[s[0]] ? " checked" : "") + '><span>' + s[1] + '<small>' + s[2] + '</small></span></label>'; }).join("") + '</div>';
-
-    C.phases = out; out = "";
-    /* employees */
-    var q = S.filter.toLowerCase(), rows = emp.filter(function (e) { return !q || (e.name + " " + (e.email || "")).toLowerCase().indexOf(q) >= 0; });
+  /* ---------- People ---------- */
+  function viewPeople(st) {
+    var d = S.d, prof = byId(d.profiles, "employee_id"), pref = byId(d.prefs, "employee_id"), asg = byId(d.assigns, "employee_id"), ci = byId(d.checkins, "employee_id"), slots = byId(d.slots), gById = byId(d.groups || []), eById = byId(d.employees);
     var mt = {}; d.matches.forEach(function (m) { (mt[m.employee_id] = mt[m.employee_id] || []).push(m.partner_id); });
-    var eById = byId(emp), gById = byId(d.groups || []);
-    out += '<h2 class="sec">Employees</h2><div class="card"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">' +
-      '<label class="btn sm">Import CSV<input type="file" id="csv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="tpl">Download template</button>' +
-      '<button class="ghost sm" id="links">Export personal links (CSV)</button><input type="text" id="filter" placeholder="Search name or email" value="' + esc(S.filter) + '" style="max-width:260px;padding:10px 14px"></div>' +
-      '<p class="muted" style="margin:0 0 12px">CSV columns: <b>name, email, role, linkedin</b>. Existing emails are skipped. Every new employee gets a unique random code and link.</p>' +
-      '<div class="scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Form</th><th>Visit choice</th><th>Slot</th><th>Group</th><th>PowerMatch</th><th>Door</th><th></th></tr></thead><tbody>' +
-      rows.slice(0, 300).map(function (e) {
-        var p = prof[e.id], pr = pref[e.id], a = asg[e.id], ms = (mt[e.id] || []).map(function (id) { return eById[id] ? eById[id].name : "?"; }).join(", ");
-        return '<tr><td>' + esc(e.name) + '</td><td>' + esc(e.email) + '</td><td>' + (p && EP.isComplete(p.answers) ? "✓" : "–") + '</td><td>' + (pr ? esc(pr.ranking.join(" › ")) : "–") + '</td><td>' + (a ? "Option " + a.slot_id : "–") + '</td><td>' + esc(e.group_id && gById[e.group_id] ? gById[e.group_id].name : "–") + '</td><td>' + esc(ms || "–") + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
-      }).join("") + '</tbody></table></div>' + (rows.length > 300 ? '<p class="muted">Showing 300 of ' + rows.length + '. Use the search box.</p>' : '') + '</div>';
-
-    C.employees = out; out = "";
-    /* visit slots + assignment */
-    var demand = {}; d.slots.forEach(function (s) { demand[s.id] = [0, 0, 0]; });
-    d.prefs.forEach(function (p) { (p.ranking || []).forEach(function (sid, i) { if (demand[sid] && i < 3) demand[sid][i]++; }); });
-    var cnt = {}; d.assigns.forEach(function (a) { cnt[a.slot_id] = (cnt[a.slot_id] || 0) + 1; });
-    var pv = S.preview.visit;
-    out += '<h2 class="sec">Be-One visit</h2><div class="card"><table><thead><tr><th>Option</th><th>Time</th><th>Capacity</th><th>1st choice</th><th>2nd</th><th>3rd</th><th>Assigned (saved)</th>' + (pv ? '<th>Preview</th>' : '') + '</tr></thead><tbody>' +
-      d.slots.map(function (s) {
-        return '<tr><td>Option ' + s.id + '</td><td><input type="text" class="num" style="width:150px" data-slotlabel="' + s.id + '" value="' + esc(s.label) + '"></td><td><input type="text" class="num" data-slotcap="' + s.id + '" value="' + s.capacity + '"></td><td>' + demand[s.id][0] + '</td><td>' + demand[s.id][1] + '</td><td>' + demand[s.id][2] + '</td><td>' + (cnt[s.id] || 0) + '</td>' + (pv ? '<td><b>' + (pv.count[s.id] || 0) + '</b></td>' : '') + '</tr>';
-      }).join("") + '</tbody></table><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="ghost sm" id="saveslots">Save slots</button><button class="sm" id="runvisit">Preview assignment</button>' + (pv ? '<button class="sm" id="savevisit">Save this assignment</button>' : '') + '</div>';
-    var totalCap = d.slots.reduce(function (a, s) { return a + s.capacity; }, 0);
-    if (totalCap < emp.length) out += '<div class="msg err">Total capacity (' + totalCap + ') is lower than the number of employees (' + emp.length + ').</div>';
-    if (pv) out += '<div class="msg ok">Preview: ' + pv.rankHit[1] + ' got their 1st choice, ' + pv.rankHit[2] + ' their 2nd, ' + pv.rankHit[3] + ' their 3rd; ' + pv.noPreference + ' had not chosen (filled into free places); ' + pv.unassigned.length + ' without a slot. Not saved yet.</div>';
-    out += '</div>';
-
-    C.visit = out; out = "";
-    /* matching (automatic) */
-    var cs = d.settings || {}, am = cs.auto_match || { enabled: true, min: 100, step: 50 }, hasAuto = d.settings && cs.auto_match !== undefined;
-    out += '<h2 class="sec">PowerMatch (automatic)</h2><div class="card">';
-    if (!hasAuto) out += '<div class="msg err">Automatic matching is not installed yet. Run supabase/migration-automatch.sql in the Supabase SQL editor, then refresh.</div>';
-    else {
-      var mn = am.min || 100, stp = Math.max(1, am.step || 50), next = complete < mn ? mn : mn + (Math.floor((complete - mn) / stp) + 1) * stp;
-      var pairsSeen = d.matches.filter(function (m) { return m.employee_id < m.partner_id; });
-      out += '<p class="muted" style="margin-top:0">' + complete + ' of ' + emp.length + ' employees completed the form. Matching starts at <b>' + mn + '</b> completed forms and is refreshed every <b>' + stp + '</b> (next at <b>' + next + '</b>). ' +
-        (d.features.match_result ? 'PowerMatch is <b>visible</b> to employees: existing pairs are fixed, and people who complete the form later are paired with each other automatically.' : 'PowerMatch is <b>not visible</b> yet: every refresh pairs everybody again from scratch for the best overall result. Turn on "Show PowerMatch to employees" above to publish.') + '</p>' +
-        '<div class="msg ' + (am.enabled === false ? 'err' : 'ok') + '">' + (am.enabled === false ? 'Automatic matching is OFF.' : 'Automatic matching is ON.') + ' Last run: ' + (cs.match_last_at ? new Date(cs.match_last_at).toLocaleString() + ' &middot; ' + esc(cs.match_last_info || "") : 'never') + (cs.match_requested ? ' &middot; run requested, starting within a minute' : '') + '</div>' +
-        '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0"><label class="muted"><input type="checkbox" id="amon"' + (am.enabled === false ? '' : ' checked') + '> automatic</label>' +
-        '<label class="muted">start at <input type="text" class="num" style="width:70px" id="ammin" value="' + mn + '"></label><label class="muted">refresh every <input type="text" class="num" style="width:70px" id="amstep" value="' + stp + '"></label>' +
-        '<button class="ghost sm" id="amsave">Save settings</button><button class="sm" id="amrun">Run matching now</button></div>' +
-        '<p class="muted">' + pairsSeen.length + ' pairs saved. "Run matching now" ignores the start threshold' + (d.features.match_result ? ' and, because PowerMatch is visible, only pairs people who have no match yet. To re-pair everybody, switch "Show PowerMatch" off first.' : '.') + '</p>';
-      if (pairsSeen.length) out += '<div class="scroll"><table><thead><tr><th>Person A</th><th>Person B</th><th>Fit</th><th>In common</th></tr></thead><tbody>' +
-        pairsSeen.slice(0, 300).map(function (m) { return '<tr><td>' + esc((eById[m.employee_id] || {}).name) + '</td><td>' + esc((eById[m.partner_id] || {}).name) + '</td><td>' + pct(+m.score) + '</td><td>' + esc((m.shared || []).map(labelOf).join(", ")) + '</td></tr>'; }).join("") + '</tbody></table></div>';
-    }
-    out += '</div>';
-
-    C.match = out; out = "";
-    /* exports */
-    out += '<h2 class="sec">Exports</h2><div class="card" style="display:flex;gap:10px;flex-wrap:wrap"><button class="ghost sm" id="exmatch">PowerMatches (CSV)</button><button class="ghost sm" id="exvisit">Visit slots + group column (CSV)</button><button class="ghost sm" id="exdoor">Attendance (CSV)</button><button class="ghost sm" id="exgroups">Groups status (CSV)</button><button class="ghost sm" id="qrsheet">Printable QR sheet</button></div>';
-    C.exports = out;
-    C.groups = groupsTab();
-    var TABS = [["overview", "Overview"], ["employees", "Employees"], ["door", "Door check-in"], ["visit", "Be-One slots"], ["groups", "Be-One groups"], ["match", "PowerMatch"], ["exports", "Exports"]];
-    var bar = '<div class="tabs" role="tablist">' + TABS.map(function (t) { return '<button role="tab" class="tabbtn' + (S.tab === t[0] ? " act" : "") + '" data-atab="' + t[0] + '">' + t[1] + '</button>'; }).join("") + '</div>';
-    var body = S.tab === "employees" ? C.employees : S.tab === "door" ? C.door : S.tab === "visit" ? C.visit : S.tab === "groups" ? C.groups : S.tab === "match" ? C.match : S.tab === "exports" ? C.exports : C.tiles + C.phases;
-    return C.head + bar + body;
+    var q = S.filter.toLowerCase();
+    var rows = d.employees.filter(function (e) {
+      if (q && (e.name + " " + (e.email || "")).toLowerCase().indexOf(q) < 0) return false;
+      if (S.pf === "noform") return !(prof[e.id] && EP.isComplete(prof[e.id].answers));
+      if (S.pf === "notime") return !pref[e.id];
+      return true;
+    });
+    var out = intro("People", "Everyone who can open the app. There are no passwords: each person gets a personal link. Add people here, then send them their links.");
+    out += card("1. Add people", "Upload a CSV file. Existing email addresses are skipped, so you can safely upload again when someone joins late.",
+      '<div class="row"><label class="btn sm">Choose CSV file<input type="file" id="csv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="tpl">Download an example file</button></div>' +
+      '<p class="help">Columns: <b>name</b> and <b>email</b> are required, <b>role</b> and <b>linkedin</b> (a full https link) are optional. Comma or semicolon both work.</p>');
+    out += card("2. Send personal links", "Each person needs their own link to open the app. Download the list and send the links yourself, for example with a mail merge.",
+      '<div class="row">' + expBtn("links", "Download personal links (CSV)", "") + expBtn("qr", "Open printable QR sheet") + '</div><p class="help">The QR sheet is a print page with every ticket QR code. Use it as a backup for people who cannot open their phone.</p>');
+    out += card("Everyone (" + d.employees.length + ")", "See at a glance who still has to do something.",
+      '<div class="row" style="margin-bottom:12px"><input type="text" id="filter" placeholder="Search name or email" aria-label="Search name or email" value="' + esc(S.filter) + '" style="max-width:280px">' +
+      '<div class="chips">' + [["all", "Everyone"], ["noform", "PowerMatch form not done"], ["notime", "Be-One time not chosen"]].map(function (c) { return '<button class="chip' + ((S.pf || "all") === c[0] ? " act" : "") + '" data-pf="' + c[0] + '">' + c[1] + '</button>'; }).join("") + '</div></div>' +
+      (d.employees.length === 0 ? '<div class="empty"><b>No people yet</b>Upload a CSV file above to add your employees.</div>' :
+        '<div class="scroll"><table><thead><tr><th>Person</th><th>PowerMatch form</th><th>Be-One time chosen</th><th>Assigned time</th><th>Group</th><th>PowerMatch</th><th>Checked in</th><th>Link</th></tr></thead><tbody>' +
+        rows.slice(0, 300).map(function (e) {
+          var p = prof[e.id], done = p && EP.isComplete(p.answers), a = asg[e.id], ms = (mt[e.id] || []).map(function (id) { return eById[id] ? eById[id].name : "?"; }).join(", ");
+          return '<tr><td>' + esc(e.name) + '<small>' + esc(e.email || "") + (e.role ? " · " + esc(e.role) : "") + '</small></td><td>' + (done ? pl("ok", "Done") : pl("dim", "Not yet")) + '</td><td>' + (pref[e.id] ? pl("ok", "Chosen") : pl("dim", "Not yet")) + '</td><td>' + (a && slots[a.slot_id] ? esc(slots[a.slot_id].label) : "–") + '</td><td>' + (e.group_id && gById[e.group_id] ? esc(gById[e.group_id].name) : "–") + '</td><td>' + esc(ms || "–") + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
+        }).join("") + '</tbody></table></div><p class="help">Showing ' + Math.min(rows.length, 300) + ' of ' + rows.length + (rows.length > 300 ? ". Use the search box to find someone." : "") + '</p>'));
+    return out;
   }
 
-  function render() { root.innerHTML = S.loading ? '<div class="loading"><div class="eyebrow">…</div></div>' : !S.user ? viewLogin() : !S.ok ? viewDenied() : viewMain(); bind(); }
+  /* ---------- PowerMatch ---------- */
+  function viewMatch(st) {
+    var d = S.d, cs = d.settings || {}, am = st.am, eById = byId(d.employees);
+    var out = intro("PowerMatch", "Each employee is paired with one colleague who has similar interests and goals, based on their answers. Pairing is automatic: you only set when it starts and decide when employees may see their match.");
+    if (!st.hasAuto) return out + callout("warn", "Automatic matching is not installed yet. In Supabase, run <b>supabase/migration-automatch.sql</b> (SQL editor), then press Refresh.");
+    var mn = am.min || 100, stp = Math.max(1, am.step || 50), next = st.complete < mn ? mn : mn + (Math.floor((st.complete - mn) / stp) + 1) * stp;
+    out += card("Status", null,
+      '<div class="tiles" style="margin-bottom:8px"><div class="tile"><div class="n">' + st.complete + '</div><div class="l">completed the form</div></div><div class="tile"><div class="n">' + Math.floor(st.paired / 1) + '</div><div class="l">people paired</div></div><div class="tile"><div class="n">' + next + '</div><div class="l">next automatic pairing at</div></div></div>' +
+      (st.complete < mn ? bar(st.complete, mn, st.complete + " of " + mn + " completed forms needed to start") : bar(st.complete - mn + stp - ((st.complete - mn) % stp), stp, "")) +
+      '<p class="help">Last run: ' + (cs.match_last_at ? sinceNow(cs.match_last_at) + " &middot; " + esc(cs.match_last_info || "") : "never") + (cs.match_requested ? " &middot; a run was requested and starts within a minute" : "") + '</p>' +
+      (am.enabled === false ? callout("warn", "Automatic pairing is switched <b>off</b>. Nothing is paired until you press &ldquo;Run matching now&rdquo; or switch it on below.") : ""));
+    out += card("Show to employees", null, switches(["match_result"]) + callout("info", st.F.match_result ? "PowerMatch is <b>visible</b>. Existing pairs stay fixed. People who fill in the form later are paired with each other automatically." : "PowerMatch is <b>hidden</b>. Until you reveal it, every automatic run pairs everybody again from scratch to get the best overall result. Once you reveal it, the pairs are locked."));
+    out += card("Settings", "You normally never need to change these.",
+      '<div class="fields"><div class="field"><label for="ammin">Start pairing at</label><input type="text" id="ammin" inputmode="numeric" value="' + mn + '"><small>completed forms</small></div>' +
+      '<div class="field"><label for="amstep">Pair again every</label><input type="text" id="amstep" inputmode="numeric" value="' + stp + '"><small>extra completed forms</small></div>' +
+      '<label class="tog" style="border:0;padding:0"><input type="checkbox" id="amon"' + (am.enabled === false ? "" : " checked") + '><span class="sw"></span><span><b>Automatic pairing</b></span></label></div>' +
+      '<div class="row" style="margin-top:14px"><button class="sm" id="amsave">Save settings</button><button class="ghost sm" id="amrun">Run matching now</button></div>' +
+      '<p class="help">&ldquo;Run matching now&rdquo; pairs right away, even below the start number. ' + (st.F.match_result ? "Because PowerMatch is visible, it only pairs people who have no match yet. To re-pair everybody, hide PowerMatch first." : "It re-pairs everybody from scratch.") + '</p>');
+    var pairs = d.matches.filter(function (m) { return m.employee_id < m.partner_id; });
+    out += card("Pairs (" + pairs.length + ")", "&ldquo;Fit&rdquo; shows how well two people's answers match (0&ndash;100%). &ldquo;In common&rdquo; lists the answers they share.",
+      (pairs.length ? '<div class="scroll"><table><thead><tr><th>Person A</th><th>Person B</th><th>Fit</th><th>In common</th></tr></thead><tbody>' + pairs.slice(0, 300).map(function (m) { return '<tr><td>' + esc((eById[m.employee_id] || {}).name) + '</td><td>' + esc((eById[m.partner_id] || {}).name) + '</td><td>' + pct(+m.score) + '</td><td>' + esc((m.shared || []).map(labelOf).join(", ")) + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="empty"><b>No pairs yet</b>Pairs appear here once matching has run.</div>') +
+      '<div class="row" style="margin-top:12px">' + expBtn("matches", "Download PowerMatches (CSV)") + '</div>');
+    return out;
+  }
+
+  /* ---------- Time slots ---------- */
+  function viewSlots(st) {
+    var d = S.d, pv = S.preview.visit, demand = {}, cnt = {};
+    d.slots.forEach(function (s) { demand[s.id] = [0, 0, 0]; });
+    d.prefs.forEach(function (p) { (p.ranking || []).forEach(function (sid, i) { if (demand[sid] && i < 3) demand[sid][i]++; }); });
+    d.assigns.forEach(function (a) { cnt[a.slot_id] = (cnt[a.slot_id] || 0) + 1; });
+    var totalCap = d.slots.reduce(function (a, s) { return a + s.capacity; }, 0);
+    var out = intro("Be-One time slots", "Employees rank the three Be-One visit times from most to least convenient. When everyone has chosen, assign the times: everybody gets their highest-ranked option that still has room.");
+    out += card("1. Check the times and capacity", "Edit the text employees see and how many people fit in each slot.",
+      '<div class="scroll" style="max-height:none"><table><thead><tr><th>Option</th><th>Time shown to employees</th><th>Max people</th><th>1st choice of</th><th>2nd choice of</th><th>3rd choice of</th><th>Assigned now</th>' + (pv ? '<th>If you save the preview</th>' : '') + '</tr></thead><tbody>' +
+      d.slots.map(function (s) { return '<tr><td>Option ' + s.id + '</td><td><div class="field"><input type="text" data-slotlabel="' + s.id + '" aria-label="Time for option ' + s.id + '" value="' + esc(s.label) + '"></div></td><td><div class="field" style="min-width:90px"><input type="text" inputmode="numeric" data-slotcap="' + s.id + '" aria-label="Max people for option ' + s.id + '" value="' + s.capacity + '"></div></td><td>' + demand[s.id][0] + '</td><td>' + demand[s.id][1] + '</td><td>' + demand[s.id][2] + '</td><td>' + (cnt[s.id] || 0) + '</td>' + (pv ? '<td><b>' + (pv.count[s.id] || 0) + '</b></td>' : '') + '</tr>'; }).join("") + '</tbody></table></div>' +
+      '<p class="help">&ldquo;1st choice of&rdquo; counts how many employees put this option first. ' + st.chosen + ' of ' + st.n + ' employees have chosen so far.</p>' +
+      (totalCap < st.n ? callout("warn", "Total capacity (" + totalCap + ") is lower than the number of employees (" + st.n + "). Raise the capacity so everyone fits.") : "") +
+      '<div class="row" style="margin-top:12px"><button class="sm" id="saveslots">Save times and capacity</button></div>');
+    out += card("2. Assign a time to everyone", "First look at a preview. Nothing is saved until you press &ldquo;Save this assignment&rdquo;. You can preview as often as you like.",
+      '<div class="row"><button class="sm" id="runvisit">Preview assignment</button>' + (pv ? '<button class="sm" id="savevisit">Save this assignment</button><button class="ghost sm" id="discardvisit">Discard preview</button>' : '') + '</div>' +
+      (pv ? callout("info", "<b>Preview (not saved yet):</b> " + pv.rankHit[1] + " people get their 1st choice, " + pv.rankHit[2] + " their 2nd and " + pv.rankHit[3] + " their 3rd. " + pv.noPreference + " had not chosen and are placed where there is room. " + pv.unassigned.length + " have no time.") : '') +
+      (d.assigns.length ? '<p class="help">Saved assignment: ' + d.assigns.length + ' of ' + st.n + ' people have a time.</p>' : '<p class="help">No assignment saved yet.</p>'));
+    out += card("3. Show the time to employees", null, switches(["visit_form", "visit_result"]) + '<p class="help">Turn the form off to lock choices before assigning. Turn on &ldquo;Show Be-One time&rdquo; after saving the assignment and importing the groups.</p>');
+    out += card("Download", null, '<div class="row">' + expBtn("visit", "Download times and groups (CSV)") + '</div><p class="help">One row per person with their assigned time, their three choices and their group. You can fill in the group column and import it back in <b>Be-One groups</b>.</p>');
+    return out;
+  }
+
+  /* ---------- Door ---------- */
+  function viewDoor(st) {
+    var out = intro("Door check-in", "Use this on a phone or tablet at the entrance. Scan the ticket QR code that guests show in their app. The guest's name appears so you can welcome them.");
+    out += '<div id="doorbox"></div>' + card("Recently checked in", null, '<div id="doorrecent"></div>');
+    out += card("After the event", null, '<div class="row">' + expBtn("attendance", "Download attendance (CSV)") + '</div><p class="help">Everyone with yes or no, and the check-in time.</p>');
+    return out;
+  }
+  function renderRecent() {
+    var box = root.querySelector("#doorrecent"); if (!box || !S.d) return;
+    var eb = byId(S.d.employees), list = S.d.checkins.slice().sort(function (a, b) { return a.checked_in_at < b.checked_in_at ? 1 : -1; }).slice(0, 8);
+    box.innerHTML = list.length ? '<table><tbody>' + list.map(function (c) { return '<tr><td>' + esc((eb[c.employee_id] || {}).name) + '</td><td style="text-align:right;color:var(--mut)">' + fmtTime(c.checked_in_at) + '</td></tr>'; }).join("") + '</tbody></table>' : '<div class="empty"><b>Nobody yet</b>Checked-in guests appear here.</div>';
+  }
+
+  /* ---------- Be-One groups ---------- */
+  function groupSetup() {
+    return card("Set up groups", "Groups are people who visit Be-One together. You decide the groups yourself and import them from a CSV file.",
+      '<ol style="margin:0 0 12px;padding-left:20px;color:var(--mut)"><li>Download &ldquo;Times and groups (CSV)&rdquo; from the Time slots tab, or the example file below.</li><li>Fill in the <b>group</b> column with a name per person, for example Group 1.</li><li>Import the file here. New group names are created automatically.</li></ol>' +
+      '<div class="row"><label class="btn sm">Import groups (CSV)<input type="file" id="gcsv" accept=".csv,text/csv" hidden></label>' + expBtn("visit", "Download times and groups (CSV)") + '<button class="ghost sm" id="gtpl">Download an example file</button>' + (S.d.groups.length ? '<button class="danger sm" id="gclear">Remove all groups</button>' : '') + '</div>' +
+      '<p class="help">The file needs the columns <b>email</b> and <b>group</b>; other columns are ignored. An empty group removes that person from their group.</p>');
+  }
+  function viewBeone(st) {
+    var out = intro("Be-One groups", "Follow where each group is during the visit. Scan a person's Be-One QR code when their group arrives at Be-One and again when it returns. The board below updates by itself.");
+    if (S.noGroups) out += callout("warn", "Groups are not installed yet. In Supabase, run <b>supabase/migration-groups.sql</b> (SQL editor), then press Refresh.");
+    var hasGroups = S.d.groups.length > 0;
+    if (!hasGroups) out += groupSetup();
+    out += card("Scan at Be-One", "Choose what you are scanning, then point the camera at the Be-One QR code in the employee's app (Be-One tab). The code appears once you have published the Be-One times.", '<div id="beonebox"></div>');
+    out += '<h2 class="pg-h">Group board</h2><div id="gboard"></div>';
+    if (hasGroups) out += '<details class="more" style="margin-top:16px"><summary>Manage groups</summary><div class="in">' + groupSetup().replace('class="card2"', 'class="card2" style="border:0;padding:0"') + '</div></details>';
+    return out;
+  }
+
+  /* ---------- Downloads ---------- */
+  function exportsDef() {
+    var d = S.d, eb = byId(d.employees), sl = byId(d.slots), pr = byId(d.prefs, "employee_id"), as = byId(d.assigns, "employee_id"), gb = byId(d.groups || []), c = byId(d.checkins, "employee_id");
+    return [
+      { id: "links", title: "Personal links", file: "personal-links.csv", n: d.employees.length, unit: "people",
+        what: "One row per employee with their unique code and personal link.", use: "Send each person their link, for example with a mail merge in Outlook or Mailchimp.", cols: ["name", "email", "code", "link"],
+        rows: function () { return [["name", "email", "code", "link"]].concat(d.employees.map(function (e) { return [e.name, e.email, e.token, linkFor(e)]; })); } },
+      { id: "qr", title: "Printable QR sheet", print: true, n: d.employees.length, unit: "QR codes",
+        what: "A print page with the ticket QR code and name of every employee.", use: "A backup for people who cannot open their phone, or for printed badges. Opens in a new tab; press Print there.", cols: [] },
+      { id: "visit", title: "Times and groups", file: "visit-slots.csv", n: d.employees.length, unit: "people",
+        what: "One row per person: their assigned Be-One time, their three choices and their group.", use: "Check who goes when, or fill in the group column and import the file again in Be-One groups.", cols: ["name", "email", "role", "assigned_slot", "choice_1", "choice_2", "choice_3", "group"],
+        rows: function () {
+          var lab = function (id) { return sl[id] ? "Option " + id + " (" + sl[id].label + ")" : ""; };
+          var rows = d.employees.slice().sort(function (a, b) { var x = as[a.id] ? as[a.id].slot_id : 99, y = as[b.id] ? as[b.id].slot_id : 99; return x - y || a.name.localeCompare(b.name); });
+          return [["name", "email", "role", "assigned_slot", "choice_1", "choice_2", "choice_3", "group"]].concat(rows.map(function (e) { var r = pr[e.id] ? pr[e.id].ranking : []; return [e.name, e.email, e.role || "", as[e.id] ? lab(as[e.id].slot_id) : "", lab(r[0]), lab(r[1]), lab(r[2]), e.group_id && gb[e.group_id] ? gb[e.group_id].name : ""]; }));
+        } },
+      { id: "matches", title: "PowerMatches", file: "powermatches.csv", n: d.matches.length, unit: "rows",
+        what: "Who is paired with whom, how well they fit and what they have in common.", use: "Overview for the organisers. One row per person; someone in a group of three has two rows.", cols: ["name", "email", "powermatch", "powermatch_email", "fit", "in_common"],
+        rows: function () { return [["name", "email", "powermatch", "powermatch_email", "fit", "in_common"]].concat(d.matches.map(function (m) { var a = eb[m.employee_id], b = eb[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; })); } },
+      { id: "attendance", title: "Attendance", file: "attendance.csv", n: d.employees.length, unit: "people",
+        what: "Everyone with yes or no for checked in, and the time they were scanned at the door.", use: "See who came, for example for the follow-up after the event.", cols: ["name", "email", "checked_in", "time"],
+        rows: function () { return [["name", "email", "checked_in", "time"]].concat(d.employees.map(function (e) { return [e.name, e.email, c[e.id] ? "yes" : "no", c[e.id] ? c[e.id].checked_in_at : ""]; })); } },
+      { id: "groups", title: "Group timing at Be-One", file: "groups-status.csv", n: d.groups.length, unit: "groups",
+        what: "One row per group: members, how many checked in, arrived at Be-One and returned, status and times.", use: "See how long each group was at Be-One, or evaluate the flow afterwards.", cols: ["group", "slot", "members", "door_checked_in", "arrived", "back", "status", "first_arrival", "last_back"],
+        rows: function () { var sm = scanMap(); return [["group", "slot", "members", "door_checked_in", "arrived", "back", "status", "first_arrival", "last_back"]].concat(d.groups.map(function (g) { var i = groupInfo(g, sm); return [g.name, i.slot && sl[i.slot] ? sl[i.slot].label : "", i.M, i.door, i.A, i.R, STATUS[i.status][0], i.firstIn || "", i.lastOut || ""]; })); } }
+    ];
+  }
+  function viewDownloads() {
+    var out = intro("Downloads", "Everything you can take out of the app. Files are CSV and open in Excel: each column sits in its own cell.");
+    out += exportsDef().map(function (x) {
+      return '<section class="card2"><div class="exp"><div><h3>' + x.title + '</h3><p>' + x.what + '</p><p class="use"><b>Use it for:</b> ' + x.use + '</p>' + (x.cols.length ? '<div class="cols" aria-label="Columns">' + x.cols.map(function (c) { return '<code>' + c + '</code>'; }).join("") + '</div>' : '') + '</div>' +
+        '<div style="text-align:right"><button class="sm" data-export="' + x.id + '">' + (x.print ? "Open print page" : "Download CSV") + '</button><div class="help" style="margin-top:6px">' + x.n + ' ' + x.unit + '</div></div></div></section>';
+    }).join("");
+    return out;
+  }
+
+  /* ---------- main view ---------- */
+  var TABGROUPS = [["", [["home", "Home"]]], ["Before the event", [["people", "People"], ["match", "PowerMatch"], ["slots", "Time slots"]]], ["On the night", [["door", "Door"], ["beone", "Be-One groups"]]], ["Anytime", [["downloads", "Downloads"]]]];
+  function viewMain() {
+    var st = stats();
+    var badges = { people: st.n, match: st.paired || "", slots: st.assigned || "", door: st.door || "", beone: st.groups || "" };
+    var nav = '<div class="navwrap"><div class="anav" role="tablist" aria-label="Sections">' + TABGROUPS.map(function (g) {
+      return '<div class="ngroup"><div class="cap">' + g[0] + '</div><div class="tr">' + g[1].map(function (t) { return '<button role="tab" aria-selected="' + (S.tab === t[0]) + '" class="tabbtn' + (S.tab === t[0] ? " act" : "") + '" data-atab="' + t[0] + '">' + t[1] + (badges[t[0]] ? '<span class="badge">' + badges[t[0]] + '</span>' : '') + '</button>'; }).join("") + '</div></div>';
+    }).join("") + '</div></div>';
+    var head = '<div class="top"><div><div class="eyebrow">Be-One &middot; Feel the Energy</div><h1>Control room</h1></div><div class="row"><span class="who">' + esc(S.user && S.user.email) + '</span><button class="ghost sm" id="refresh">Refresh data</button><button class="ghost sm" id="logout">Sign out</button></div></div>';
+    var views = { home: viewHome, people: viewPeople, match: viewMatch, slots: viewSlots, door: viewDoor, beone: viewBeone, downloads: viewDownloads };
+    return head + nav + '<main class="page">' + (views[S.tab] || viewHome)(st) + '</main>';
+  }
+  function render() { root.innerHTML = S.loading ? '<div class="loading"><div class="eyebrow">Loading…</div></div>' : !S.user ? viewLogin() : !S.ok ? viewDenied() : viewMain(); bind(); }
 
   /* ---------- actions ---------- */
+  function runExport(id) {
+    var x = exportsDef().filter(function (e) { return e.id === id; })[0]; if (!x) return;
+    if (x.print) {
+      if (!window.EPQR) return msg("err", "QR library not loaded.");
+      var w = window.open("", "_blank"); if (!w) return msg("err", "Allow pop-ups to open the printable sheet.");
+      var cells = S.d.employees.map(function (e) { return '<div class="c">' + window.EPQR.svg(linkFor(e), { margin: 1 }) + '<div class="n">' + esc(e.name) + '</div></div>'; }).join("");
+      w.document.write('<!DOCTYPE html><title>QR codes</title><style>body{font-family:Arial,sans-serif;margin:16px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.c{border:1px solid #ccc;padding:8px;text-align:center;break-inside:avoid}.c svg{width:100%;height:auto}.n{font-size:13px;margin-top:4px}@media print{button{display:none}}</style><button onclick="print()">Print</button><div class="g">' + cells + '</div>');
+      w.document.close(); return;
+    }
+    download(x.file, toCsv(x.rows())); msg("ok", "Downloaded " + x.file);
+  }
   function bind() {
     var one = function (s) { return root.querySelector(s); }, all = function (s) { return root.querySelectorAll(s); };
     var on = function (s, fn) { var el = one(s); if (el) el.onclick = fn; };
     on("#login", function () {
-      sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) return msg("err", r.error.message); boot(); });
+      sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) { S.loginMsg = r.error.message; return render(); } S.loginMsg = ""; boot(); });
     });
-    on("#logout", function () { stopAll(); sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; S.msg = null; render(); }); });
-    on("#refresh", function () { loadAll().then(function () { msg("ok", "Refreshed."); }, fail); });
+    on("#logout", function () { stopAll(); sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; render(); }); });
+    on("#refresh", function () { loadAll().then(function () { msg("ok", "Data refreshed."); }, fail); });
+    all("[data-atab]").forEach(function (b) { b.onclick = function () { stopAll(); S.tab = b.getAttribute("data-atab"); render(); window.scrollTo(0, 0); }; });
+    all("[data-goto]").forEach(function (b) { b.onclick = function () { stopAll(); S.tab = b.getAttribute("data-goto"); if (b.hasAttribute("data-pf")) S.pf = b.getAttribute("data-pf"); render(); window.scrollTo(0, 0); }; });
+    all(".chip[data-pf]").forEach(function (b) { b.onclick = function () { S.pf = b.getAttribute("data-pf"); render(); }; });
+    all("[data-export]").forEach(function (b) { b.onclick = function () { runExport(b.getAttribute("data-export")); }; });
     all("[data-feat]").forEach(function (c) {
       c.onchange = function () {
-        var f = Object.assign({}, S.d.features); f[c.getAttribute("data-feat")] = c.checked;
-        sb.from("settings").update({ features: f }).eq("id", 1).then(function (r) { if (r.error) return fail(r.error); S.d.features = f; msg("ok", "Saved."); }, fail);
+        var f = Object.assign({}, S.d.features), k = c.getAttribute("data-feat"); f[k] = c.checked;
+        sb.from("settings").update({ features: f }).eq("id", 1).then(function (r) { if (r.error) { c.checked = !c.checked; return fail(r.error); } S.d.features = f; render(); msg("ok", FEATS[k][0] + (c.checked ? " is now on." : " is now off.")); }, fail);
       };
     });
     var fl = one("#filter"); if (fl) fl.oninput = function () { S.filter = fl.value; var pos = fl.selectionStart; render(); var n = one("#filter"); n.focus(); n.setSelectionRange(pos, pos); };
     all("[data-copy]").forEach(function (b) { b.onclick = function () { var e = S.d.employees.filter(function (x) { return x.id === b.getAttribute("data-copy"); })[0]; var l = linkFor(e); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { msg("ok", "Link copied for " + e.name); }, function () { window.prompt("Copy this link", l); }); }; });
-    on("#tpl", function () { download("employees-template.csv", toCsv([["name", "email", "role", "linkedin"], ["Sara Peeters", "sara.peeters@example.com", "Energy consultant", "https://www.linkedin.com/in/example"]])); });
-    on("#links", function () { download("personal-links.csv", toCsv([["name", "email", "code", "link"]].concat(S.d.employees.map(function (e) { return [e.name, e.email, e.token, linkFor(e)]; })))); });
+    on("#tpl", function () { download("employees-example.csv", toCsv([["name", "email", "role", "linkedin"], ["Sara Peeters", "sara.peeters@example.com", "Energy consultant", "https://www.linkedin.com/in/example"]])); });
     var csv = one("#csv"); if (csv) csv.onchange = function () { if (csv.files[0]) importCsv(csv.files[0]); };
 
     on("#saveslots", function () {
       var ups = S.d.slots.map(function (s) { var cap = parseInt(one('[data-slotcap="' + s.id + '"]').value, 10); return { id: s.id, label: one('[data-slotlabel="' + s.id + '"]').value.trim(), capacity: isNaN(cap) || cap < 0 ? s.capacity : cap }; });
-      sb.from("visit_slots").upsert(ups).then(function (r) { if (r.error) return fail(r.error); S.preview.visit = null; loadAll().then(function () { msg("ok", "Slots saved."); }, fail); }, fail);
+      sb.from("visit_slots").upsert(ups).then(function (r) { if (r.error) return fail(r.error); S.preview.visit = null; loadAll().then(function () { msg("ok", "Times and capacity saved."); }, fail); }, fail);
     });
     on("#runvisit", function () {
       var slots = S.d.slots.map(function (s) { var cap = parseInt(one('[data-slotcap="' + s.id + '"]').value, 10); return { id: s.id, capacity: isNaN(cap) ? s.capacity : cap }; });
@@ -185,18 +358,19 @@
       var people = S.d.employees.map(function (e) { return { id: e.id, ranking: prefs[e.id] ? prefs[e.id].ranking : null }; });
       S.preview.visit = EP.assignVisits(people, slots, EP.mulberry32(Math.floor(Math.random() * 1e9))); S.preview.visit.slots = slots; render();
     });
+    on("#discardvisit", function () { S.preview.visit = null; render(); });
     on("#savevisit", function () {
       var pv = S.preview.visit, rows = Object.keys(pv.assign).map(function (id) { return { employee_id: id, slot_id: pv.assign[id] }; });
-      if (!window.confirm("Replace the saved assignment (" + S.d.assigns.length + " people) with this one (" + rows.length + " people)?")) return;
+      if (!window.confirm("Save this assignment for " + rows.length + " people? It replaces the saved assignment" + (S.d.assigns.length ? " (" + S.d.assigns.length + " people)." : "."))) return;
       S.busy = true;
       sb.from("visit_slots").upsert(pv.slots.map(function (s) { return { id: s.id, label: S.d.slots.filter(function (x) { return x.id === s.id; })[0].label, capacity: s.capacity }; })).then(function () {
         return sb.from("visit_assignments").delete().not("employee_id", "is", null);
       }).then(function (r) { if (r && r.error) throw r.error; return chunked(rows, function (part) { return sb.from("visit_assignments").insert(part); }); })
-        .then(function () { S.preview.visit = null; return loadAll(); }).then(function () { msg("ok", "Assignment saved. Turn on 'Show Be-One time slot' when you are ready."); }, fail);
+        .then(function () { S.preview.visit = null; return loadAll(); }).then(function () { msg("ok", "Assignment saved. Employees see it once you switch on 'Show Be-One time'."); }, fail);
     });
     on("#amsave", function () {
       var mn = parseInt(one("#ammin").value, 10), stp = parseInt(one("#amstep").value, 10);
-      if (isNaN(mn) || mn < 2 || isNaN(stp) || stp < 1) return msg("err", "Start must be at least 2 and refresh at least 1.");
+      if (isNaN(mn) || mn < 2 || isNaN(stp) || stp < 1) return msg("err", "Start must be at least 2 and 'pair again every' at least 1.");
       sb.from("settings").update({ auto_match: { enabled: one("#amon").checked, min: mn, step: stp } }).eq("id", 1).then(function (r) { if (r.error) return fail(r.error); return loadAll().then(function () { msg("ok", "Settings saved."); }); }, fail);
     });
     on("#amrun", function () {
@@ -204,46 +378,16 @@
       sb.from("settings").update({ match_requested: true }).eq("id", 1).then(function (r) {
         if (r.error) throw r.error;
         return sb.rpc("admin_run_tick");
-      }).then(function (r) { if (r && r.error) throw r.error; return loadAll(); }).then(function () { msg("ok", "Matching done."); }, function () { loadAll().then(function () { msg("ok", "Run requested: the automatic job picks it up within a minute. Press Refresh then."); }); });
+      }).then(function (r) { if (r && r.error) throw r.error; return loadAll(); }).then(function () { msg("ok", "Matching done."); }, function () { loadAll().then(function () { msg("ok", "Run requested: it starts within a minute. Press 'Refresh data' afterwards."); }); });
     });
     mountScanners();
-    all("[data-atab]").forEach(function (b) { b.onclick = function () { stopAll(); S.tab = b.getAttribute("data-atab"); S.msg = null; render(); window.scrollTo(0, 0); }; });
     var gcsv = one("#gcsv"); if (gcsv) gcsv.onchange = function () { if (gcsv.files[0]) importGroups(gcsv.files[0]); };
-    on("#gtpl", function () { download("groups-template.csv", toCsv([["email", "group"], ["sara.peeters@example.com", "Group 1"]])); });
+    on("#gtpl", function () { download("groups-example.csv", toCsv([["email", "group"], ["sara.peeters@example.com", "Group 1"]])); });
     on("#gclear", function () {
-      if (!window.confirm("Remove all groups? People stay in the app, their group is cleared.")) return;
+      if (!window.confirm("Remove all groups? People stay in the app; only their group is cleared.")) return;
       sb.from("groups").delete().not("id", "is", null).then(function (r) { if (r.error) throw r.error; return loadAll(); }).then(function () { msg("ok", "All groups removed."); }, fail);
     });
-    on("#exgroups", function () {
-      var sm = scanMap(), sl = byId(S.d.slots);
-      download("groups-status.csv", toCsv([["group", "slot", "members", "door_checked_in", "arrived", "back", "status", "first_arrival", "last_back"]].concat(S.d.groups.map(function (g) { var i = groupInfo(g, sm); return [g.name, i.slot && sl[i.slot] ? sl[i.slot].label : "", i.M, i.door, i.A, i.R, STATUS[i.status][0], i.firstIn || "", i.lastOut || ""]; }))));
-    });
-    on("#exdoor", function () {
-      var c = byId(S.d.checkins, "employee_id");
-      download("attendance.csv", toCsv([["name", "email", "checked_in", "time"]].concat(S.d.employees.map(function (e) { return [e.name, e.email, c[e.id] ? "yes" : "no", c[e.id] ? c[e.id].checked_in_at : ""]; }))));
-    });
-    on("#qrsheet", function () {
-      if (!window.EPQR) return msg("err", "QR library not loaded.");
-      var w = window.open("", "_blank"); if (!w) return msg("err", "Allow pop-ups to open the printable sheet.");
-      var cells = S.d.employees.map(function (e) { return '<div class="c">' + window.EPQR.svg(linkFor(e), { margin: 1 }) + '<div class="n">' + esc(e.name) + '</div></div>'; }).join("");
-      w.document.write('<!DOCTYPE html><title>QR codes</title><style>body{font-family:Arial,sans-serif;margin:16px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.c{border:1px solid #ccc;padding:8px;text-align:center;break-inside:avoid}.c svg{width:100%;height:auto}.n{font-size:13px;margin-top:4px}@media print{button{display:none}}</style><button onclick="print()">Print</button><div class="g">' + cells + '</div>');
-      w.document.close();
-    });
-    on("#exmatch", function () {
-      var e = byId(S.d.employees);
-      download("powermatches.csv", toCsv([["name", "email", "powermatch", "powermatch_email", "fit", "in_common"]].concat(S.d.matches.map(function (m) { var a = e[m.employee_id], b = e[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; }))));
-    });
-    on("#exvisit", function () {
-      var sl = byId(S.d.slots), pr = byId(S.d.prefs, "employee_id"), as = byId(S.d.assigns, "employee_id"), gb = byId(S.d.groups || []);
-      var lab = function (id) { return sl[id] ? "Option " + id + " (" + sl[id].label + ")" : ""; };
-      var rows = S.d.employees.slice().sort(function (a, b) { var x = as[a.id] ? as[a.id].slot_id : 99, y = as[b.id] ? as[b.id].slot_id : 99; return x - y || a.name.localeCompare(b.name); });
-      download("visit-slots.csv", toCsv([["name", "email", "role", "assigned_slot", "choice_1", "choice_2", "choice_3", "group"]].concat(rows.map(function (e) {
-        var r = pr[e.id] ? pr[e.id].ranking : [];
-        return [e.name, e.email, e.role || "", as[e.id] ? lab(as[e.id].slot_id) : "", lab(r[0]), lab(r[1]), lab(r[2]), e.group_id && gb[e.group_id] ? gb[e.group_id].name : ""];
-      }))));
-    });
   }
-
   function importCsv(file) {
     var fr = new FileReader();
     fr.onload = function () {
@@ -289,16 +433,6 @@
   }
   function pill(st) { return '<span class="pill ' + STATUS[st][1] + '">' + STATUS[st][0] + '</span>'; }
 
-  /* ---------- Be-One groups tab ---------- */
-  function groupsTab() {
-    var out = '';
-    if (S.noGroups) out += '<div class="msg err">Groups are not installed yet. Run supabase/migration-groups.sql in the Supabase SQL editor, then refresh.</div>';
-    out += '<h2 class="sec">Groups</h2><div class="card"><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">' +
-      '<label class="btn sm">Import groups (CSV)<input type="file" id="gcsv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="gtpl">Download template</button><button class="ghost sm" id="gclear">Remove all groups</button></div>' +
-      '<p class="muted" style="margin:0">CSV with the columns <b>email</b> and <b>group</b> (the "Visit slots + group column" export works too: fill in its group column and import it back). New group names are created automatically; an empty group removes the person from their group.</p></div>';
-    out += '<h2 class="sec">Scan at Be-One</h2><div id="beonebox"></div><h2 class="sec">Group board</h2><div id="gboard"></div>';
-    return out;
-  }
   function renderBoard() {
     var box = root.querySelector("#gboard"); if (!box || !S.d) return;
     var sm = scanMap(), gs = S.d.groups.slice().sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
@@ -307,7 +441,7 @@
     infos.forEach(function (x) { if (x.i.status === "waiting") cnt.waiting++; else if (x.i.status === "returned") cnt.returned++; else if (x.i.status !== "empty") cnt.inside++; });
     var slots = byId(S.d.slots);
     var out = '<div class="tiles" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px"><div class="tile"><div class="n">' + gs.length + '</div><div class="l">Groups</div></div><div class="tile"><div class="n">' + cnt.waiting + '</div><div class="l">Waiting</div></div><div class="tile"><div class="n">' + cnt.inside + '</div><div class="l">At Be-One</div></div><div class="tile"><div class="n">' + cnt.returned + '</div><div class="l">Returned</div></div></div>';
-    if (!gs.length) out += '<div class="card"><p class="muted" style="margin:0">No groups yet. Import a CSV above.</p></div>';
+    if (!gs.length) out += '<div class="empty"><b>No groups yet</b>Import a groups file above. The board appears here.</div>';
     else {
       out += '<div class="scroll"><table><thead><tr><th>Group</th><th>Slot</th><th>Members</th><th>Door</th><th>Arrived</th><th>Back</th><th>Status</th><th>First in</th><th>Last back</th><th></th></tr></thead><tbody>' +
         infos.map(function (x) {
@@ -382,7 +516,7 @@
     var sc = { key: key, node: null, stream: null, timer: null, last: "", lastAt: 0, mode: o.modes ? o.modes[0].k : "" };
     function r(n) { return sc.node.querySelector('[data-r="' + n + '"]'); }
     sc.build = function () {
-      sc.node = document.createElement("div"); sc.node.className = "card";
+      sc.node = document.createElement("div"); sc.node.className = "card2";
       sc.node.innerHTML = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><div class="tile" style="padding:10px 18px"><div class="n" data-r="count" style="font-size:24px"></div><div class="l">' + o.counterLabel + '</div></div>' +
         (o.modes ? '<span data-r="modes">' + o.modes.map(function (m) { return '<button class="sm" data-mode="' + m.k + '">' + m.label + '</button> '; }).join("") + '</span>' : '') +
         '<button class="sm" data-r="start">Start camera</button><button class="ghost sm" data-r="stop" hidden>Stop camera</button></div>' +
@@ -463,12 +597,11 @@
       if (done) { sc.show("warn", e.name + " was already checked in at " + fmtTime(done.checked_in_at)); beep(false); return Promise.resolve(); }
       return sb.from("checkins").upsert({ employee_id: e.id }, { onConflict: "employee_id", ignoreDuplicates: true }).then(function (r) {
         if (r.error) throw r.error;
-        S.d.checkins.push({ employee_id: e.id, checked_in_at: new Date().toISOString() }); sc.refresh();
-        var tc = root.querySelector("#tilecheck"); if (tc) tc.textContent = S.d.checkins.length;
+        S.d.checkins.push({ employee_id: e.id, checked_in_at: new Date().toISOString() }); sc.refresh(); renderRecent();
         sc.show("ok", "Welcome, " + e.name + (e.role ? " (" + e.role + ")" : ""), function () {
           sb.from("checkins").delete().eq("employee_id", e.id).then(function (x) {
             if (x.error) return sc.show("err", x.error.message);
-            S.d.checkins = S.d.checkins.filter(function (c) { return c.employee_id !== e.id; }); sc.refresh(); sc.last = ""; sc.show("warn", "Check-in undone.");
+            S.d.checkins = S.d.checkins.filter(function (c) { return c.employee_id !== e.id; }); sc.refresh(); renderRecent(); sc.last = ""; sc.show("warn", "Check-in undone.");
           });
         }); beep(true);
       }).catch(function (err) { sc.show("err", "Could not save: " + ((err && err.message) || "error")); beep(false); });
@@ -498,7 +631,7 @@
       }).catch(function (err) { sc.show("err", "Could not save: " + ((err && err.message) || "error")); beep(false); });
     }
   });
-  function mountScanners() { scanners.door.mount(); scanners.beone.mount(); renderBoard(); }
+  function mountScanners() { scanners.door.mount(); scanners.beone.mount(); renderBoard(); renderRecent(); }
   function refreshScanners() { scanners.door.refresh(); scanners.beone.refresh(); }
   function stopAll() { scanners.door.stop(); scanners.beone.stop(); }
 
@@ -520,8 +653,8 @@
   }, 60000);
   setInterval(function () {
     if (!S.ok || !S.d || document.hidden) return;
-    if (S.tab === "groups") reloadScans().then(function () { renderBoard(); scanners.beone.refresh(); }, function () {});
-    else if (S.tab === "door") selectAll("checkins").then(function (r) { S.d.checkins = r; scanners.door.refresh(); }, function () {});
+    if (S.tab === "beone") reloadScans().then(function () { renderBoard(); scanners.beone.refresh(); }, function () {});
+    else if (S.tab === "door") selectAll("checkins").then(function (r) { S.d.checkins = r; scanners.door.refresh(); renderRecent(); }, function () {});
   }, 15000);
   window.__adminBoot = boot; window.__adminScan = scanners;
   boot();
