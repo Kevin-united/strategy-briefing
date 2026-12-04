@@ -141,13 +141,17 @@
   }
 
   /* ---------- PowerMatch form (one step per corner) ---------- */
+  function draftKey() { return "ep_draft_" + S.token; }
+  function saveDraft() { try { lsSet(draftKey(), JSON.stringify({ d: S.draft, step: S.step })); } catch (e) {} }
+  function clearDraft() { lsSet(draftKey(), null); }
   function startWizard() {
-    S.draft = EP.sanitize(S.data.profile || {});
-    S.step = 0; S.editing = true;
+    var saved = null; try { saved = JSON.parse(lsGet(draftKey()) || "null"); } catch (e) {}
+    S.draft = EP.sanitize((saved && saved.d) || S.data.profile || {});
+    S.step = saved && saved.step >= 0 && saved.step < EP.STEPS.length ? saved.step : 0; S.editing = true;
   }
   function viewWizard() {
     var d = S.draft, i = S.step, st = EP.STEPS[i], last = i === EP.STEPS.length - 1, ok = d[st.key].length > 0;
-    var prog = '<div class="steps">' + EP.STEPS.map(function (s, j) { return '<div class="stp ' + (j < i ? "done" : j === i ? "cur" : "") + '">' + ic(j < i ? "check" : s.icon, 16) + '</div>'; }).join('<span class="stl"></span>') + '</div>';
+    var prog = '<div class="steps">' + EP.STEPS.map(function (s, j) { return '<div class="stp ' + (j < i ? "done" : j === i ? "cur" : "") + '"' + (j < i ? ' role="button" tabindex="0" data-goto="' + j + '"' : '') + '>' + ic(j < i ? "check" : s.icon, 16) + '</div>'; }).join('<span class="stl"></span>') + '</div>';
     var out = '<h2 class="sec" style="margin-top:6px">' + t("matchTitle") + '</h2>';
     if (i === 0) out += '<p class="muted">' + t("matchIntro") + '</p>';
     out += prog + '<div class="card"><div class="eyebrow" style="color:var(--amb)">' + lab(st.title) + ' &nbsp;·&nbsp; ' + t("questionOf", { n: i + 1, total: EP.STEPS.length }) + '</div>' +
@@ -155,7 +159,7 @@
       '<div class="tags">' + st.opts.map(function (o) { return '<button class="tag ' + (d[st.key].indexOf(o.k) >= 0 ? "on" : "") + '" data-opt="' + o.k + '">' + lab(o) + '</button>'; }).join("") + '</div>' +
       '<div class="slid" style="margin-top:26px"><div class="muted" style="margin-bottom:10px">' + lab(st.sl.q) + '</div><div class="lbl"><span>' + lab(st.sl.a) + '</span><span style="text-align:right">' + lab(st.sl.b) + '</span></div>' +
       '<input type="range" min="0" max="100" value="' + d.sl[st.sl.k] + '" data-sl="' + st.sl.k + '" aria-label="' + esc(I18N.pick(st.sl.q)) + '"></div></div>';
-    out += '<div style="display:flex;gap:10px">' + (i > 0 ? '<button class="ghost" data-back="1">' + t("back") + '</button>' : (EP.isComplete(S.data.profile) ? '<button class="ghost" data-cancel="1">' + t("cancel") + '</button>' : '')) +
+    out += '<div style="display:flex;gap:10px"><button class="ghost" data-back="1">' + t("back") + '</button>' +
       (last ? '<button class="block" data-send="1" ' + (ok && !S.busy ? "" : "disabled") + '>' + t(S.busy ? "saving" : "send") + '</button>' : '<button class="block" data-next="1" ' + (ok ? "" : "disabled") + '>' + t("next") + '</button>') + '</div>';
     return out;
   }
@@ -200,7 +204,7 @@
     else {
       var views = { home: viewHome, match: viewMatch, visit: viewVisit };
       var body = views[S.tab]();
-      if (S.tab !== "home") body = '<main>' + body + '</main>';
+      if (S.tab !== "home") body = '<button class="sm ghost backhome" data-home="1" aria-label="' + esc(t("navHome")) + '">&lsaquo; ' + t("navHome") + '</button><main class="sub">' + body + '</main>';
       var tabs = [["home", "home", "navHome", 0], ["match", "match", "navMatch", 0], ["visit", "route", "navVisit", 0], ["", "clock", "navProgramme", 1], ["", "grid", "navCorners", 1]];
       h = langs() + (cfg.DEMO ? '<div class="ribbon">' + t("demoBanner") + '</div>' : '') + body +
         '<nav>' + tabs.map(function (x) { return '<button ' + (x[3] ? "disabled" : 'data-tab="' + x[0] + '"') + ' class="' + (S.tab === x[0] ? "act" : "") + '">' + ic(x[3] ? "lock" : x[1], 22) + t(x[2]) + '</button>'; }).join("") + '</nav>';
@@ -228,18 +232,23 @@
     q("[data-go]").forEach(function (b) { b.onclick = function () { S.tab = b.getAttribute("data-go"); if (S.tab === "match") startWizard(); render(); window.scrollTo(0, 0); }; });
     q("[data-demo]").forEach(function (b) { b.onclick = function () { var k = b.getAttribute("data-demo"); if (k === "reset") { DEMO.reset(); S.tab = "home"; S.editing = false; S.draft = null; } else DEMO.setFeature(k, !DEMO.features()[k]); load(); }; });
     /* match wizard */
-    q("[data-opt]").forEach(function (b) { b.onclick = function () { var st = EP.STEPS[S.step], l = S.draft[st.key], k = b.getAttribute("data-opt"), ix = l.indexOf(k); if (ix >= 0) l.splice(ix, 1); else l.push(k); render(); }; });
-    q("[data-sl]").forEach(function (r) { r.oninput = function () { S.draft.sl[r.getAttribute("data-sl")] = +r.value; }; });
-    var nx = one("[data-next]"); if (nx) nx.onclick = function () { S.step = Math.min(EP.STEPS.length - 1, S.step + 1); render(); window.scrollTo(0, 0); };
-    var bk = one("[data-back]"); if (bk) bk.onclick = function () { S.step = Math.max(0, S.step - 1); render(); window.scrollTo(0, 0); };
-    var cn = one("[data-cancel]"); if (cn) cn.onclick = function () { S.editing = false; S.draft = null; render(); };
+    q("[data-opt]").forEach(function (b) { b.onclick = function () { var st = EP.STEPS[S.step], l = S.draft[st.key], k = b.getAttribute("data-opt"), ix = l.indexOf(k); if (ix >= 0) l.splice(ix, 1); else l.push(k); saveDraft(); render(); }; });
+    q("[data-sl]").forEach(function (r) { r.oninput = function () { S.draft.sl[r.getAttribute("data-sl")] = +r.value; saveDraft(); }; });
+    q("[data-goto]").forEach(function (b) { b.onclick = function () { S.step = +b.getAttribute("data-goto"); saveDraft(); render(); window.scrollTo(0, 0); }; });
+    var nx = one("[data-next]"); if (nx) nx.onclick = function () { S.step = Math.min(EP.STEPS.length - 1, S.step + 1); saveDraft(); render(); window.scrollTo(0, 0); };
+    var bk = one("[data-back]"); if (bk) bk.onclick = function () {
+      if (S.step > 0) { S.step--; saveDraft(); }
+      else { if (EP.isComplete(S.data.profile)) clearDraft(); S.editing = false; S.draft = null; S.tab = "home"; }
+      render(); window.scrollTo(0, 0);
+    };
+    var hm = one("[data-home]"); if (hm) hm.onclick = function () { S.editing = false; S.draft = null; S.tab = "home"; render(); window.scrollTo(0, 0); };
     var ed = one("[data-edit]"); if (ed) ed.onclick = function () { startWizard(); render(); window.scrollTo(0, 0); };
     var sd = one("[data-send]"); if (sd) sd.onclick = function () {
       S.busy = true; render();
       sb.rpc("save_profile", { p_token: S.token, p_answers: EP.sanitize(S.draft) }).then(function (r) {
         S.busy = false;
         if (r.error) return rpcErr(r.error);
-        S.editing = false; S.draft = null; return load();
+        S.editing = false; S.draft = null; clearDraft(); return load();
       }, function () { S.busy = false; rpcErr(); });
     };
     /* visit ranking */
