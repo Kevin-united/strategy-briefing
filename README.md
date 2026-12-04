@@ -1,0 +1,35 @@
+# Energy Passport – v1 (Be-One, "Feel the Energy")
+
+Static website + Supabase. Employees open a personal link (no login), fill in the PowerMatch form and rank the three Be-One visit slots. An admin runs the matching and the slot assignment afterwards.
+
+Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `supabase/schema.sql`, `employees-template.csv`.
+
+## Try it first (demo mode)
+`js/config.js` ships with `DEMO: true`: open `index.html` in a browser, no backend needed. Sample codes: sara, tom, nora, bram … Data stays in the browser only.
+
+## Go live
+1. **Supabase**: create a project in an EU region (e.g. Frankfurt).
+2. **SQL editor**: paste and run `supabase/schema.sql`. It seeds the 3 visit slots (19:35–20:15, 20:20–21:00, 21:05–22:50; capacity 50 each, editable in admin).
+3. **Admin user**: Authentication → Users → add user (email + password). Then in the SQL editor:
+   `insert into public.admins (user_id) select id from auth.users where email = 'you@company.com';`
+   In Authentication settings, disable public sign-ups.
+4. **Config**: copy `js/config.example.js` to `js/config.js` and fill `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the anon/publishable key, never the service key) and `APP_URL` (the final URL of `index.html`). `DEMO` must be `false`.
+5. **Deploy** the folder to any static host (Netlify, Vercel, Cloudflare Pages, GitHub Pages).
+6. **Admin** (`/admin.html`): sign in, import employees via CSV (`name,email,role,linkedin`), export "personal links", send them with a mail merge.
+
+## Timeline in the control room
+1. Both forms open (default). Employees fill in.
+2. Deadline: turn the forms off (optional), press **Preview matching**, then **Save this matching**. Same for **Preview assignment** / **Save this assignment** (rerun as often as you like before publishing).
+3. Turn on **Show PowerMatch** / **Show Be-One time slot**. Employees see the result on the home screen.
+
+Matching: one PowerMatch per employee (a trio if the number is odd). Score = shared interests per corner (Fleet, Media, goals, recharge, motivators) plus similarity on 5 sliders; mentor/mentee goals complement each other. Employees without a completed form are skipped. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
+
+## Security and privacy
+- No table is readable by the public key. Employees only call 3 functions (`app_state`, `save_profile`, `save_visit_prefs`), each limited to the owner of the token. Admin uses Supabase Auth + the `admins` table.
+- The code/link is a secret: anyone with it can act as that employee. Tell people not to forward it. Tokens are random (12 chars); rotate one with `update employees set token = new_token() where email = '...';`.
+- The code is removed from the address bar after opening and the page sends no referrer.
+- Answers are personal data: inform employees, ask consent for sharing their name/role/LinkedIn with their match, keep Supabase in the EU, and delete the data after the event (`truncate` the tables or delete the project).
+- Not tested here: the admin page against a real Supabase project, and a deployment. Do a dry run with 3 test employees first.
+
+## Test checklist
+Open a personal link, complete form, reopen (answers kept), rank visits, run both previews in admin, save, publish, check an employee sees only their own match, then wipe test data.

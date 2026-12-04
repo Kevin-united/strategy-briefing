@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Energy Passport – control room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<style>
+.wrap-wide #app{padding:0 22px 60px}
+.admhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:34px 0 8px;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.tile{border:1px solid var(--line);background:var(--s1);border-radius:16px;padding:16px}
+.tile .n{font-size:30px;font-weight:200;color:var(--amb);letter-spacing:.04em}
+.tile .l{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--mut);font-weight:500;margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--mut);font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0b0d14}
+td{padding:9px 10px;border-bottom:1px solid rgba(255,200,130,.08);vertical-align:middle}
+.scroll{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:14px}
+.grid2c{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.switch{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,200,130,.08)}
+.switch:last-child{border-bottom:0}
+.switch input{width:20px;height:20px;accent-color:var(--amb)}
+.switch small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.num{width:90px;padding:8px 10px}
+.msg{padding:10px 14px;border-radius:12px;font-size:13px;margin:10px 0;border:1px solid var(--line)}
+.msg.err{border-color:var(--warn);color:var(--warn)}
+.msg.ok{border-color:rgba(159,216,176,.5);color:var(--ok)}
+.login{max-width:380px;margin:120px auto;display:grid;gap:12px}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}.grid2c{grid-template-columns:1fr}}
+</style>
+</head>
+<body class="wrap-wide">
+<div id="app"><div id="root"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
