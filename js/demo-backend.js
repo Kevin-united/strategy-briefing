@@ -10,7 +10,7 @@
   var KEY = "ep_demo_v1";
 
   function fresh() {
-    var rnd = EP.mulberry32(11), st = { features: { match_form: true, visit_form: true, match_result: false, visit_result: false }, profiles: {}, prefs: {}, matches: null, assign: null };
+    var rnd = EP.mulberry32(11), st = { features: { match_form: true, visit_form: true, match_result: false, visit_result: false, show_info: false }, profiles: {}, prefs: {}, matches: null, assign: null };
     function pick(arr, k) { var a = arr.slice(), o = []; while (o.length < k && a.length) o.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return o; }
     PEOPLE.forEach(function (p, i) {
       if (p[0] === "sara" || p[0] === "elise") return;               // these two start empty so the form can be shown

@@ -51,3 +51,6 @@ Matching score = shared interests per corner (Fleet, Media, goals, recharge, mot
 
 ## Test checklist
 Open a personal link, complete form, reopen (answers kept), rank visits, run both previews in admin, save, publish, check an employee sees only their own match, then wipe test data.
+
+## Programme, corners and floor plan
+In the admin page (Home, "Event information") there is a switch **Show programme, corners and floor plan**. While it is off, employees see "coming soon" cards and locked tabs. When it is on, the Programme and Corners tabs open. The content lives in `js/content.js` (NL and EN): edit the programme times, the one-line corner descriptions and, for the floor plan, put your image in the repo and set `floorplanImage` (for example `img/floorplan.png`). Without an image a simple schematic is shown. No SQL change is needed.

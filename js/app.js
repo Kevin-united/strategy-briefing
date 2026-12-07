@@ -88,6 +88,7 @@
 
   /* ---------- home ---------- */
   function statusPill(kind) { return kind === "done" ? '<span class="pill ok">' + ic("check", 12) + ' ' + t("statusDone") + '</span>' : kind === "todo" ? '<span class="pill now">' + t("statusTodo") + '</span>' : '<span class="pill dim">' + t("statusClosed") + '</span>'; }
+  function infoCard(icon, tab, title) { return '<button class="card infocard" data-go="' + tab + '" style="display:flex;width:100%;text-align:left;align-items:center;gap:14px;background:var(--card,transparent);color:inherit"><div class="iconbox">' + ic(icon, 20) + '</div><div style="flex:1"><h3 style="margin:0">' + esc(title) + '</h3></div>' + ic("link", 14) + '</button>'; }
   function soonCard(icon, title, text) { return '<div class="card soon" aria-disabled="true"><div class="row"><div class="iconbox">' + ic("lock", 18) + '</div><div style="flex:1"><h3>' + esc(title) + '</h3><div class="muted">' + esc(text) + '</div></div></div></div>'; }
 
   function matchResultCard(d) {
@@ -123,9 +124,31 @@
     out += '<h2 class="sec">' + t("soon") + '</h2>';
     if (!f.match_result) out += soonCard("match", t("soonMatch"), t("soonMatchText"));
     if (!f.visit_result) out += soonCard("route", t("soonVisit"), t("soonVisitText"));
-    out += soonCard("clock", t("soonProgramme"), t("soonProgrammeText")) + soonCard("grid", t("soonCorners"), t("soonCornersText"));
+    if (f.show_info) out = out.replace('<h2 class="sec">' + t("soon") + '</h2>', '<h2 class="sec">' + t("infoTitle") + '</h2>' + infoCard("clock", "programme", t("progTitle")) + infoCard("grid", "corners", t("cornersTitle")) + '<h2 class="sec">' + t("soon") + '</h2>');
+    else out += soonCard("clock", t("soonProgramme"), t("soonProgrammeText")) + soonCard("grid", t("soonCorners"), t("soonCornersText"));
     if (cfg.DEMO) out += demoPanel();
     return out + '</main>';
+  }
+
+  /* ---------- programme, corners, floor plan (admin switch: features.show_info) ---------- */
+  function ltxt(o) { return o ? (o[I18N.lang] || o.en || "") : ""; }
+  function viewProgramme() {
+    var C = window.EP_CONTENT || { programme: [] };
+    return '<h1 class="sec" style="margin-top:8px">' + t("progTitle") + '</h1><div class="card">' + C.programme.map(function (p) {
+      return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline"><b style="min-width:62px;color:var(--amb)">' + esc(p.time) + '</b><span>' + esc(ltxt(p.title)) + '</span></div>';
+    }).join("") + '</div>';
+  }
+  function floorSvg() {
+    var rooms = EP.STEPS.map(function (s, i) { var x = 20 + (i % 3) * 150, y = 20 + Math.floor(i / 3) * 110; return '<rect x="' + x + '" y="' + y + '" width="130" height="90" rx="10" fill="none" stroke="currentColor" stroke-opacity=".6"/><text x="' + (x + 65) + '" y="' + (y + 50) + '" text-anchor="middle" fill="currentColor" font-size="13">' + esc(ltxt(s.title)) + '</text>'; }).join("");
+    return '<svg viewBox="0 0 480 260" width="100%" role="img" aria-label="' + esc(t("floorTitle")) + '">' + rooms +
+      '<rect x="320" y="130" width="140" height="70" rx="10" fill="none" stroke="var(--amb)"/><text x="390" y="170" text-anchor="middle" fill="var(--amb)" font-size="13">' + esc(t("beoneArea")) + '</text>' +
+      '<rect x="20" y="236" width="110" height="18" rx="6" fill="none" stroke="currentColor" stroke-opacity=".4"/><text x="75" y="249" text-anchor="middle" fill="currentColor" font-size="11">' + esc(t("entrance")) + '</text></svg>';
+  }
+  function viewCorners() {
+    var C = window.EP_CONTENT || { corners: {} };
+    var plan = C.floorplanImage ? '<img src="' + esc(C.floorplanImage) + '" alt="' + esc(t("floorTitle")) + '" style="width:100%;border-radius:12px">' : floorSvg() + '<div class="muted" style="margin-top:8px;font-size:12px">' + t("floorNote") + '</div>';
+    return '<h1 class="sec" style="margin-top:8px">' + t("cornersTitle") + '</h1><div class="card">' + plan + '</div>' +
+      EP.STEPS.map(function (s) { return '<div class="card"><div class="row" style="align-items:center"><div class="iconbox">' + ic(s.icon, 20) + '</div><div style="flex:1"><h3 style="margin:0 0 4px;font-size:15px">' + esc(ltxt(s.title)) + '</h3><div class="muted">' + esc(ltxt((C.corners || {})[s.id])) + '</div></div></div></div>'; }).join("");
   }
   function ticketCard(d) {
     if (!window.EPQR || !S.token) return "";
@@ -137,6 +160,7 @@
     return '<details class="demo" open><summary>' + t("demoTitle") + '</summary><div class="tools">' +
       '<button class="ghost sm" data-demo="match_result">' + t("demoMatch") + ': ' + (f.match_result ? "on" : "off") + '</button>' +
       '<button class="ghost sm" data-demo="visit_result">' + t("demoVisit") + ': ' + (f.visit_result ? "on" : "off") + '</button>' +
+      '<button class="ghost sm" data-demo="show_info">Info: ' + (f.show_info ? "on" : "off") + '</button>' +
       '<button class="ghost sm" data-demo="reset">' + t("demoReset") + '</button></div></details>';
   }
 
@@ -208,10 +232,11 @@
     if (S.loading) h = '<div class="loading"><div class="eyebrow">Energy Passport</div></div>';
     else if (!S.data) h = langs() + viewLogin();
     else {
-      var views = { home: viewHome, match: viewMatch, visit: viewVisit };
+      var views = { home: viewHome, match: viewMatch, visit: viewVisit, programme: viewProgramme, corners: viewCorners };
+      if (!views[S.tab] || ((S.tab === "programme" || S.tab === "corners") && !S.data.features.show_info)) S.tab = "home";
       var body = views[S.tab]();
       if (S.tab !== "home") body = '<button class="sm ghost backhome" data-home="1" aria-label="' + esc(t("navHome")) + '">&lsaquo; ' + t("navHome") + '</button><main class="sub">' + body + '</main>';
-      var tabs = [["home", "home", "navHome", 0], ["match", "match", "navMatch", 0], ["visit", "route", "navVisit", 0], ["", "clock", "navProgramme", 1], ["", "grid", "navCorners", 1]];
+      var tabs = [["home", "home", "navHome", 0], ["match", "match", "navMatch", 0], ["visit", "route", "navVisit", 0], ["programme", "clock", "navProgramme", !S.data.features.show_info], ["corners", "grid", "navCorners", !S.data.features.show_info]];
       h = langs() + (cfg.DEMO ? '<div class="ribbon">' + t("demoBanner") + '</div>' : '') + body +
         '<nav>' + tabs.map(function (x) { return '<button ' + (x[3] ? "disabled" : 'data-tab="' + x[0] + '"') + ' class="' + (S.tab === x[0] ? "act" : "") + '">' + ic(x[3] ? "lock" : x[1], 22) + t(x[2]) + '</button>'; }).join("") + '</nav>';
     }

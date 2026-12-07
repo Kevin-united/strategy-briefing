@@ -98,6 +98,7 @@
     match_form: ["PowerMatch form", "Employees answer five short questions. Turn off to lock their answers, for example after the deadline."],
     visit_form: ["Be-One time form", "Employees rank the three Be-One time options. Turn off to lock their choices."],
     match_result: ["Show PowerMatch", "Employees see who their PowerMatch is. Turn on when you want to reveal the matches. Once it is on, existing pairs no longer change."],
+    show_info: ["Show programme, corners and floor plan", "Employees see the evening programme, the five corners and the floor plan. The content comes from js/content.js. Turn on when that content is final."],
     visit_result: ["Show Be-One time, group and QR code", "Employees see their Be-One time, their group and their Be-One QR code. Turn on after you saved the assignment and imported the groups."]
   };
   function switches(keys) {
@@ -144,7 +145,7 @@
       return '<div class="step ' + (x.s === "done" ? "done" : x.s === "prog" ? "prog" : x.s === "locked" ? "locked" : "") + '"><div class="num">' + (x.s === "done" ? CHECK : (i + 1)) + '</div><div><h4>' + x.t + '</h4><p>' + x.p + '</p>' + (x.bars || []).join("") + (x.a ? '<div class="acts">' + x.a + '</div>' : '') + '</div><div class="state">' + S1[x.s] + '</div></div>';
     }).join("") + '</div>';
     out += '<h2 class="pg-h">What employees can do and see</h2>' + card("Forms", "What employees can fill in right now. Changes apply immediately in the employee app.", switches(["match_form", "visit_form"])) +
-      card("Results", "What employees can see. Keep these off until the results are ready.", switches(["match_result", "visit_result"]));
+      card("Results", "What employees can see. Keep these off until the results are ready.", switches(["match_result", "visit_result"])) + card("Event information", "Content that does not depend on the forms.", switches(["show_info"]));
     out += '<details class="more"><summary>What do the terms mean?</summary><div class="in"><dl class="gl">' +
       '<dt>Personal link</dt><dd>A web address that is unique per employee. Opening it signs them in. Treat it like a password.</dd>' +
       '<dt>PowerMatch</dt><dd>The one colleague an employee is paired with, based on the answers in the form.</dd>' +
