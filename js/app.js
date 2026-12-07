@@ -132,12 +132,39 @@
 
   /* ---------- programme, corners, floor plan (admin switch: features.show_info) ---------- */
   function ltxt(o) { return o ? (o[I18N.lang] || o.en || "") : ""; }
-  function viewProgramme() {
-    var C = window.EP_CONTENT || { programme: [] };
-    return '<h1 class="sec" style="margin-top:8px">' + t("progTitle") + '</h1><div class="card">' + C.programme.map(function (p) {
-      return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline"><b style="min-width:62px;color:var(--amb)">' + esc(p.time) + '</b><span>' + esc(ltxt(p.title)) + '</span></div>';
-    }).join("") + '</div>';
+  function mins(hm) { var m = /(\d{1,2})[:.](\d{2})/.exec(hm || ""); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+  function progItems() {
+    var C = window.EP_CONTENT || { programme: [] }, d = S.data, items = C.programme.map(function (p) { return { s: mins(p.start), e: mins(p.end), title: ltxt(p.title) }; });
+    var pending = true;
+    if (d && d.features && d.features.visit_result && d.visit) {
+      var m = /(\d{1,2}[:.]\d{2})\D+(\d{1,2}[:.]\d{2})/.exec(d.visit.label || "");
+      if (m) { items.push({ s: mins(m[1]), e: mins(m[2]), title: t("progVisit") + (d.group ? " · " + d.group : ""), mine: true }); pending = false; }
+    }
+    items = items.filter(function (x) { return x.s !== null; }).sort(function (x, y) { return x.s - y.s; });
+    items.forEach(function (x, i) { if (x.e === null) x.e = items[i + 1] ? items[i + 1].s : x.s + 60; });
+    return { items: items, pending: pending };
   }
+  function progNow() {
+    var C = window.EP_CONTENT || {}, n = new Date(), mm = n.getHours() * 60 + n.getMinutes();
+    if (C.date) { var today = n.getFullYear() + "-" + ("0" + (n.getMonth() + 1)).slice(-2) + "-" + ("0" + n.getDate()).slice(-2); if (today < C.date) return -1; if (today > C.date) return 99999; }
+    return mm;
+  }
+  function viewProgramme() {
+    var P = progItems(), now = progNow(), st = function (x) { return now < x.s ? "next" : now >= x.e ? "done" : "now"; };
+    var cur = P.items.filter(function (x) { return st(x) === "now"; });
+    var nextOne = P.items.filter(function (x) { return st(x) === "next"; })[0];
+    var out = '<h1 class="sec" style="margin-top:8px">' + t("progTitle") + '</h1>';
+    out += '<div class="card formcard"><div class="eyebrow">' + t("progNow") + '</div>' + (cur.length ? cur.map(function (x) { return '<div class="bigslot" style="font-size:22px">' + esc(x.title) + '</div>'; }).join("") : '<div class="muted">' + t("progNothing") + '</div>') +
+      (nextOne ? '<div class="muted" style="margin-top:10px">' + t("progNext") + ': <b>' + esc(nextOne.title) + '</b> · ' + pad(Math.floor(nextOne.s / 60)) + ':' + pad(nextOne.s % 60) + '</div>' : '') + '</div>';
+    out += '<div class="card">' + P.items.map(function (x) {
+      var k = st(x), col = k === "now" ? "var(--amb)" : "inherit";
+      return '<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line);align-items:baseline;opacity:' + (k === "done" ? ".45" : "1") + '"><b style="min-width:92px;color:var(--amb)">' + pad(Math.floor(x.s / 60)) + ':' + pad(x.s % 60) + ' – ' + pad(Math.floor(x.e / 60) % 24) + ':' + pad(x.e % 60) + '</b><span style="flex:1;color:' + col + '">' + esc(x.title) + '</span>' +
+        (k === "now" ? '<span class="pill now">' + t("progNow") + '</span>' : k === "done" ? '<span class="muted" style="font-size:12px">' + t("progDone") + '</span>' : '') + '</div>';
+    }).join("") + '</div>' + (P.pending ? '<div class="muted" style="font-size:13px">' + t("progVisitPending") + '</div>' : '') + '<div class="muted" style="font-size:12px;margin-top:8px">' + t("progLive") + '</div>';
+    return out;
+  }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  setInterval(function () { if (S.data && S.tab === "programme" && !document.hidden) { var y = window.scrollY; render(); window.scrollTo(0, y); } }, 30000);
   function floorSvg() {
     var rooms = EP.STEPS.map(function (s, i) { var x = 20 + (i % 3) * 150, y = 20 + Math.floor(i / 3) * 110; return '<rect x="' + x + '" y="' + y + '" width="130" height="90" rx="10" fill="none" stroke="currentColor" stroke-opacity=".6"/><text x="' + (x + 65) + '" y="' + (y + 50) + '" text-anchor="middle" fill="currentColor" font-size="13">' + esc(ltxt(s.title)) + '</text>'; }).join("");
     return '<svg viewBox="0 0 480 260" width="100%" role="img" aria-label="' + esc(t("floorTitle")) + '">' + rooms +

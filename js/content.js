@@ -5,13 +5,15 @@ window.EP_CONTENT = {
   /* Put your real floor plan image in the repo (e.g. img/floorplan.png) and set the path here.
      Leave empty to show the simple schematic drawing instead. */
   floorplanImage: "",
+  /* Date of the event as YYYY-MM-DD, so the programme knows when "now" is. Leave empty to compare the time of day only. */
+  date: "",
+  /* Programme items (24h times). "end" is optional: it defaults to the start of the next item.
+     Each employee also gets their OWN Be-One visit in this list (from the slot assigned to them),
+     so do not list the Be-One rounds here. */
   programme: [
-    { time: "18:30", title: { en: "Doors open and welcome drink", nl: "Deuren open en onthaal" } },
-    { time: "19:00", title: { en: "Strategy Briefing", nl: "Strategy Briefing" } },
-    { time: "19:35", title: { en: "Corners and Be-One visits, round 1", nl: "Corners en Be-One-bezoeken, ronde 1" } },
-    { time: "20:20", title: { en: "Corners and Be-One visits, round 2", nl: "Corners en Be-One-bezoeken, ronde 2" } },
-    { time: "21:05", title: { en: "Corners and Be-One visits, round 3", nl: "Corners en Be-One-bezoeken, ronde 3" } },
-    { time: "22:00", title: { en: "Closing and drinks", nl: "Afsluiter en drankje" } }
+    { start: "18:30", end: "19:00", title: { en: "Doors open and welcome drink", nl: "Deuren open en onthaal" } },
+    { start: "19:00", end: "19:35", title: { en: "Strategy Briefing", nl: "Strategy Briefing" } },
+    { start: "22:00", end: "23:00", title: { en: "Closing and drinks", nl: "Afsluiter en drankje" } }
   ],
   corners: {
     fleet: { en: "Discover the fleet of the future.", nl: "Ontdek het wagenpark van de toekomst." },
