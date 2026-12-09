@@ -540,7 +540,7 @@
     };
     sc.show = function (kind, text, undo) {
       var el = r("res"); el.hidden = false; el.className = "msg " + (kind === "ok" ? "ok" : "err");
-      el.style.borderColor = kind === "warn" ? "#e8b25a" : ""; el.style.color = kind === "warn" ? "#e8b25a" : "";
+      el.style.borderColor = kind === "warn" ? "#ff9a3c" : ""; el.style.color = kind === "warn" ? "#ff9a3c" : "";
       el.innerHTML = esc(text) + (undo ? ' <button class="ghost sm" data-r="undo" style="margin-left:10px">Undo</button>' : "");
       if (undo) el.querySelector("[data-r=undo]").onclick = undo;
     };
