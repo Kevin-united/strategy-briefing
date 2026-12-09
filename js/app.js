@@ -67,12 +67,12 @@
     S.dirty = false;
   }
   function toast(msg) { S.toast = msg; render(); setTimeout(function () { if (S.toast === msg) { S.toast = ""; render(); } }, 2800); }
-  function rpcErr(e) { toast(e && e.message === "closed" ? t("closedError") : t("error")); return load(); }
+  function rpcErr(e) { toast(e && e.message === "closed" ? t("closedError") : e && e.message === "visit_first" ? t("visitFirst") : t("error")); return load(); }
 
   /* ---------- shared view bits ---------- */
   function swirl() { var d = "M-10 110 C80 20 260 10 390 62 C480 98 450 142 340 130 C230 116 120 40 230 24 C330 10 440 60 500 30"; return '<svg class="swirl" viewBox="0 0 480 150" preserveAspectRatio="none" aria-hidden="true"><path class="base" pathLength="1000" d="' + d + '"/><path class="comet" pathLength="1000" d="' + d + '"/></svg>'; }
   function hero(big, hi) { return '<div class="hero ' + (big ? "big" : "") + '">' + swirl() + '<div class="in"><div class="brand">Be-One</div><h1 class="display">Feel the<br>Energy</h1>' + (hi ? '<div class="hi">' + esc(hi) + '</div>' : "") + '</div></div>'; }
-  function langs() { return '<div class="langs"><button class="sm ' + (I18N.lang === "nl" ? "" : "ghost") + '" data-lang="nl">NL</button><button class="sm ' + (I18N.lang === "en" ? "" : "ghost") + '" data-lang="en">EN</button></div>'; }
+  function langs() { return ""; }
   function lab(o) { return esc(I18N.pick(o)); }
 
   /* ---------- login ---------- */
@@ -109,12 +109,13 @@
     var out = hero(false, t("hello", { name: (d.me.name || "").split(" ")[0] })) + '<main>';
     out += ticketCard(d);
     out += '<h2 class="sec">' + t("todo") + '</h2>';
-    var mk = done ? "done" : f.match_form ? "todo" : "closed";
-    out += '<div class="card formcard"><div class="top"><div class="iconbox">' + ic("match", 22) + '</div>' + statusPill(mk) + '</div><h3>' + t("cardMatchTitle") + '</h3><div class="muted" style="margin-bottom:14px">' + t("cardMatchText") + '</div>' +
-      (f.match_form ? '<button class="' + (done ? "ghost " : "") + 'block" data-go="match">' + t(done ? "edit" : "start") + '</button>' : '') + '</div>';
+    var locked = f.visit_form && !ranked && !done;      // the Be-One time comes first
     var vk = ranked ? "done" : f.visit_form ? "todo" : "closed";
     out += '<div class="card formcard"><div class="top"><div class="iconbox">' + ic("route", 22) + '</div>' + statusPill(vk) + '</div><h3>' + t("cardVisitTitle") + '</h3><div class="muted" style="margin-bottom:14px">' + t("cardVisitText") + '</div>' +
       (f.visit_form ? '<button class="' + (ranked ? "ghost " : "") + 'block" data-go="visit">' + t(ranked ? "change" : "choose") + '</button>' : '') + '</div>';
+    var mk = done ? "done" : f.match_form ? "todo" : "closed";
+    out += '<div class="card formcard"><div class="top"><div class="iconbox">' + ic(locked ? "lock" : "match", 22) + '</div>' + (locked ? "" : statusPill(mk)) + '</div><h3>' + t("cardMatchTitle") + '</h3><div class="muted" style="margin-bottom:14px">' + t(locked ? "lockedMatch" : "cardMatchText") + '</div>' +
+      (locked ? '<button class="ghost block" data-go="visit">' + t("lockedBtn") + '</button>' : f.match_form ? '<button class="' + (done ? "ghost " : "") + 'block" data-go="match">' + t(done ? "edit" : "start") + '</button>' : '') + '</div>';
 
     var results = "";
     if (f.match_result) results += matchResultCard(d);
@@ -191,7 +192,7 @@
       '<button class="ghost sm" data-demo="reset">' + t("demoReset") + '</button></div></details>';
   }
 
-  /* ---------- PowerMatch form (one step per corner) ---------- */
+  /* ---------- Power Twin form (one step per corner) ---------- */
   function draftKey() { return "ep_draft_" + S.token; }
   function saveDraft() { try { lsSet(draftKey(), JSON.stringify({ d: S.draft, step: S.step })); } catch (e) {} }
   function clearDraft() { lsSet(draftKey(), null); }
@@ -207,15 +208,14 @@
     if (i === 0) out += '<p class="muted">' + t("matchIntro") + '</p>';
     out += prog + '<div class="card"><div class="eyebrow" style="color:var(--amb)">' + lab(st.title) + ' &nbsp;·&nbsp; ' + t("questionOf", { n: i + 1, total: EP.STEPS.length }) + '</div>' +
       '<h3 style="font-size:17px;font-weight:500;line-height:1.4;margin:12px 0 16px">' + lab(st.q) + '</h3><div class="muted" style="margin:-8px 0 12px">' + t("pickAll") + '</div>' +
-      '<div class="tags">' + st.opts.map(function (o) { return '<button class="tag ' + (d[st.key].indexOf(o.k) >= 0 ? "on" : "") + '" data-opt="' + o.k + '">' + lab(o) + '</button>'; }).join("") + '</div>' +
-      '<div class="slid" style="margin-top:26px"><div class="muted" style="margin-bottom:10px">' + lab(st.sl.q) + '</div><div class="lbl"><span>' + lab(st.sl.a) + '</span><span style="text-align:right">' + lab(st.sl.b) + '</span></div>' +
-      '<input type="range" min="0" max="100" value="' + d.sl[st.sl.k] + '" data-sl="' + st.sl.k + '" aria-label="' + esc(I18N.pick(st.sl.q)) + '"></div></div>';
+      '<div class="tags">' + st.opts.map(function (o) { return '<button class="tag ' + (d[st.key].indexOf(o.k) >= 0 ? "on" : "") + '" data-opt="' + o.k + '">' + lab(o) + '</button>'; }).join("") + '</div></div>';
     out += '<div style="display:flex;gap:10px"><button class="ghost" data-back="1">' + t("back") + '</button>' +
       (last ? '<button class="block" data-send="1" ' + (ok && !S.busy ? "" : "disabled") + '>' + t(S.busy ? "saving" : "send") + '</button>' : '<button class="block" data-next="1" ' + (ok ? "" : "disabled") + '>' + t("next") + '</button>') + '</div>';
     return out;
   }
   function viewMatch() {
     var d = S.data, f = d.features, done = EP.isComplete(d.profile);
+    if (f.visit_form && !(d.ranking && d.ranking.length) && !done) return '<h2 class="sec" style="margin-top:6px">' + t("matchTitle") + '</h2><div class="card formcard"><div class="row"><div class="iconbox">' + ic("lock", 20) + '</div><div style="flex:1" class="muted">' + t("lockedMatch") + '</div></div><button class="block" style="margin-top:14px" data-go="visit">' + t("lockedBtn") + '</button></div>';
     if (S.editing || (!done && f.match_form)) { if (!S.draft) startWizard(); return viewWizard(); }
     var out = '<h2 class="sec" style="margin-top:6px">' + t("matchTitle") + '</h2>';
     if (!done) return out + '<div class="card"><div class="muted">' + t("closedMatch") + '</div></div>';
@@ -232,15 +232,10 @@
     return '<div class="card formcard"><div class="eyebrow">' + t("yourSlot") + '</div><div class="bigslot">' + esc(d.visit.label) + '</div><div class="muted">' + t("option", { n: d.visit.id }) + '</div>' +
       (d.group ? '<div class="eyebrow" style="margin-top:14px">' + t("yourGroup") + '</div><div style="font-size:18px;font-weight:300;letter-spacing:.04em">' + esc(d.group) + '</div>' : '') + '</div>';
   }
-  function beoneQrCard() {
-    if (!window.EPQR || !S.token) return "";
-    var base = (cfg.APP_URL || (location.origin + location.pathname)).replace(/#.*$/, "");
-    return '<div class="card ticket"><div class="qr" role="img" aria-label="QR">' + window.EPQR.svg(base + "#b=" + S.token, { margin: 1 }) + '</div><div class="tinfo"><div class="eyebrow">' + t("beoneQrTitle") + '</div><div class="muted" style="margin-top:8px">' + t("beoneQrText") + '</div></div></div>';
-  }
   function viewVisit() {
     var d = S.data, f = d.features, ranked = !!(d.ranking && d.ranking.length);
     var out = '<h2 class="sec" style="margin-top:6px">' + t("visitTitle") + '</h2>';
-    if (f.visit_result) return out + visitResultCard(d) + beoneQrCard();
+    if (f.visit_result) return out + visitResultCard(d);
     if (!f.visit_form && !ranked) return out + '<div class="card"><div class="muted">' + t("closedVisit") + '</div></div>';
     out += '<p class="muted">' + t("visitIntro") + '</p><div id="rank">' + S.order.map(function (id, idx) {
       var s = slotById(id);
@@ -275,7 +270,6 @@
 
   function bind() {
     var q = function (s) { return root.querySelectorAll(s); }, one = function (s) { return root.querySelector(s); };
-    q("[data-lang]").forEach(function (b) { b.onclick = function () { I18N.set(b.getAttribute("data-lang")); render(); }; });
     if (!S.data) {
       var inp = one("#codeIn");
       if (inp) {
@@ -291,7 +285,6 @@
     q("[data-demo]").forEach(function (b) { b.onclick = function () { var k = b.getAttribute("data-demo"); if (k === "reset") { DEMO.reset(); S.tab = "home"; S.editing = false; S.draft = null; } else DEMO.setFeature(k, !DEMO.features()[k]); load(); }; });
     /* match wizard */
     q("[data-opt]").forEach(function (b) { b.onclick = function () { var st = EP.STEPS[S.step], l = S.draft[st.key], k = b.getAttribute("data-opt"), ix = l.indexOf(k); if (ix >= 0) l.splice(ix, 1); else l.push(k); saveDraft(); render(); }; });
-    q("[data-sl]").forEach(function (r) { r.oninput = function () { S.draft.sl[r.getAttribute("data-sl")] = +r.value; saveDraft(); }; });
     q("[data-goto]").forEach(function (b) { b.onclick = function () { S.step = +b.getAttribute("data-goto"); saveDraft(); render(); window.scrollTo(0, 0); }; });
     var nx = one("[data-next]"); if (nx) nx.onclick = function () { S.step = Math.min(EP.STEPS.length - 1, S.step + 1); saveDraft(); render(); window.scrollTo(0, 0); };
     var bk = one("[data-back]"); if (bk) bk.onclick = function () {

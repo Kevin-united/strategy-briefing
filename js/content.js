@@ -18,7 +18,7 @@ window.EP_CONTENT = {
   corners: {
     fleet: { en: "Discover the fleet of the future.", nl: "Ontdek het wagenpark van de toekomst." },
     media: { en: "Content, stories and what is coming up.", nl: "Content, verhalen en wat er aankomt." },
-    matchpoint: { en: "Meet your PowerMatch and set your goals.", nl: "Ontmoet je PowerMatch en zet je doelen." },
+    matchpoint: { en: "Meet your Power Twin and set your goals.", nl: "Ontmoet je Power Twin en zet je doelen." },
     wellbeing: { en: "Recharge and take a moment for yourself.", nl: "Laad op en neem even tijd voor jezelf." },
     kubx: { en: "What motivates you? Find out here.", nl: "Wat motiveert jou? Ontdek het hier." }
   }

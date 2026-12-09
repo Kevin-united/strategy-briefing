@@ -14,8 +14,8 @@
     function pick(arr, k) { var a = arr.slice(), o = []; while (o.length < k && a.length) o.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return o; }
     PEOPLE.forEach(function (p, i) {
       if (p[0] === "sara" || p[0] === "elise") return;               // these two start empty so the form can be shown
-      var a = { sl: {} };
-      EP.STEPS.forEach(function (s) { a[s.key] = pick(s.opts.map(function (o) { return o.k; }), 2 + Math.floor(rnd() * 2)); a.sl[s.sl.k] = Math.floor(rnd() * 101); });
+      var a = {};
+      EP.STEPS.forEach(function (s) { a[s.key] = pick(s.opts.map(function (o) { return o.k; }), 2 + Math.floor(rnd() * 2)); });
       st.profiles[p[0]] = a;
       var r = [1, 2, 3].sort(function () { return rnd() - 0.5; });
       st.prefs[p[0]] = r;
@@ -57,6 +57,7 @@
     if (!e) return fail("invalid");
     if (name === "save_profile") {
       if (!st.features.match_form) return fail("closed");
+      if (st.features.visit_form && !st.prefs[e[0]]) return fail("visit_first");
       st.profiles[e[0]] = a.p_answers; st.matches = null; st.assign = null; save(st); return ok();
     }
     if (name === "save_visit_prefs") {

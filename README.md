@@ -1,6 +1,6 @@
 # Energy Passport – v1 (Be-One, "Feel the Energy")
 
-Static website + Supabase. Employees open a personal link (no login), fill in the PowerMatch form and rank the three Be-One visit slots. An admin runs the matching and the slot assignment afterwards.
+Static website + Supabase. Employees open a personal link (no login), fill in the Power Twin form and rank the three Be-One visit slots. An admin runs the matching and the slot assignment afterwards.
 
 Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `supabase/schema.sql`, `employees-template.csv`.
 
@@ -18,16 +18,16 @@ Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `su
 6. **Admin** (`/admin.html`): sign in, import employees via CSV (`name,email,role,linkedin`), export "personal links", send them with a mail merge.
 
 ## Timeline in the control room
-1. Run the SQL files in this order: `schema.sql`, `migration-checkin.sql`, `migration-automatch.sql`, `migration-groups.sql`. For the automatic matching, enable the **pg_cron** extension first (Database > Extensions), then run `migration-automatch.sql` (run it again if pg_cron was off the first time).
+1. Run the SQL files in this order: `schema.sql`, `migration-checkin.sql`, `migration-automatch.sql`, `migration-groups.sql`, `migration-powertwin.sql`. (If you already ran the first four, run only `migration-powertwin.sql`.) For the automatic matching, enable the **pg_cron** extension first (Database > Extensions), then run `migration-automatch.sql` (run it again if pg_cron was off the first time).
 2. Both forms open (default). Employees fill in.
-3. **PowerMatch is automatic.** A job runs every minute. From 100 completed forms it pairs everybody (one PowerMatch each, a trio if the number is odd) and refreshes at 150, 200, ... Start and step are editable in the admin page, as is an on/off switch and "Run matching now".
-4. While "Show PowerMatch" is off, every refresh re-pairs everybody from scratch. Turn it on when you want employees to see their match. From then on the pairs are fixed, and people who complete the form later are paired with each other.
+3. **Power Twin is automatic.** A job runs every minute. From 100 completed forms it pairs everybody (one Power Twin each, a trio if the number is odd) and refreshes at 150, 200, ... Start and step are editable in the admin page, as is an on/off switch and "Run matching now".
+4. While "Show Power Twin" is off, every refresh re-pairs everybody from scratch. Turn it on when you want employees to see their match. From then on the pairs are fixed, and people who complete the form later are paired with each other.
 5. Visit slots: when everyone has chosen, press **Preview assignment** then **Save this assignment**, then turn on "Show Be-One time slot". Export the CSV with the empty `group` column.
 
-Matching score = shared interests per corner (Fleet, Media, goals, recharge, motivators) plus similarity on 5 sliders; mentor/mentee goals complement each other. The matching runs inside the database (`ep_run_matching`) and gives the same result as `js/shared.js`; change the weights in both places. If pg_cron is not available, keep the admin page open: it triggers the same job once a minute. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
+Matching score = shared interests per corner (Fleet, Media, goals, recharge, motivators) (weights: goals 30%, fleet 22%, media, recharge and motivators 16% each; no sliders); mentor/mentee goals complement each other. The matching runs inside the database (`ep_run_matching`) and gives the same result as `js/shared.js`; change the weights in both places. If pg_cron is not available, keep the admin page open: it triggers the same job once a minute. Visit slots: random order, each person gets the highest-ranked slot with room left; people who did not choose get the emptiest slot.
 
 ## Be-One groups and the Be-One scan
-- The admin page (control room) opens on **Home**, a checklist of 7 steps with progress bars. Tabs: Home, People, PowerMatch, Time slots (before the event); Door, Be-One groups (on the night); Downloads (anytime). Each tab starts with a short explanation, and every export on **Downloads** lists what it contains, what to use it for and its columns.
+- The admin page (control room) opens on **Home**, a checklist of 7 steps with progress bars. Tabs: Home, People, Power Twin, Time slots (before the event); Door, Be-One groups (on the night); Downloads (anytime). Each tab starts with a short explanation, and every export on **Downloads** lists what it contains, what to use it for and its columns.
 - Groups are filled in by hand: export "Visit slots + group column (CSV)", fill in the `group` column, and import it in the Be-One groups tab (any CSV with `email` and `group` works). New group names are created automatically.
 - When the time slots are published, the Be-One tab in the employee app shows a second QR code (`...#b=CODE`) and the person's group. The door scanner only accepts the ticket QR, the Be-One scanner only the Be-One QR.
 - In the Be-One groups tab, choose "Arrival at Be-One" or "Back from Be-One" and scan. The group board shows per group: waiting, at Be-One, partly back or returned, with counts and times. "All arrived" / "All back" / "Reset" are shortcuts per group; "Returned" appears when every member is scanned back.
@@ -51,6 +51,11 @@ Matching score = shared interests per corner (Fleet, Media, goals, recharge, mot
 
 ## Test checklist
 Open a personal link, complete form, reopen (answers kept), rank visits, run both previews in admin, save, publish, check an employee sees only their own match, then wipe test data.
+
+## Power Twin, Be-One order, Dutch only
+- The form is called **Power Twin** and has no sliders. Run `supabase/migration-powertwin.sql` once (new weights, and employees must save their Be-One time before the Power Twin form, while the Be-One time form is open).
+- There is no Be-One QR code any more. The Be-One visits are tracked on the admin **Be-One groups** board (All arrived / All back). The ticket QR for the door stays.
+- The employee app is Dutch only (no language buttons). All texts are in `js/i18n.js`, `js/shared.js` (questions and answer options) and `js/content.js` (programme and corners).
 
 ## Programme, corners and floor plan
 In the admin page (Home, "Event information") there is a switch **Show programme, corners and floor plan**. While it is off, employees see "coming soon" cards and locked tabs. When it is on, the Programme and Corners tabs open. The content lives in `js/content.js` (NL and EN): edit the programme items (start and end time, 24h; set `date` to the event date as YYYY-MM-DD so "now" is exact; do not list the Be-One rounds, each employee automatically gets only their own visit from their assigned slot once "Show Be-One time" is on). The programme is live: it highlights what is happening now and what is next, using the phone's clock, and refreshes every 30 seconds. Also edit the one-line corner descriptions and, for the floor plan, put your image in the repo and set `floorplanImage` (for example `img/floorplan.png`). Without an image a simple schematic is shown. No SQL change is needed.

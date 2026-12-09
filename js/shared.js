@@ -1,5 +1,5 @@
 /* Shared logic for the employee app and the admin page:
-   the questions, the PowerMatch score + pairing, and the Be-One visit slot assignment. */
+   the questions, the Power Twin score + pairing, and the Be-One visit slot assignment. */
 (function (root) {
   "use strict";
 
@@ -13,36 +13,26 @@
       q: L("What excites you most about the fleet of the future?", "Wat boeit jou het meest aan de vloot van de toekomst?"),
       opts: [O("electric", "Electric driving", "Elektrisch rijden"), O("shared", "Shared mobility", "Gedeelde mobiliteit"),
              O("charging", "Charging infrastructure", "Laadinfrastructuur"), O("leasing", "Fleet cost & leasing", "Vlootkosten & leasing"),
-             O("greener", "Greener fleets", "Groenere vloten"), O("routing", "Smart routing & data", "Slimme routes & data")],
-      sl: { k: "plan", q: L("On the road, you are someone who…", "Onderweg ben jij iemand die…"),
-            a: L("Plans every route", "Elke route plant"), b: L("Wings it", "Improviseert"), same: L("Similar planning style", "Gelijkaardige planningsstijl") } },
+             O("greener", "Greener fleets", "Groenere vloten"), O("routing", "Smart routing & data", "Slimme routes & data")] },
     { id: "media", icon: "play", title: L("Media", "Media"), key: "media",
       q: L("How do you like to take in and share ideas?", "Hoe neem je graag ideeën op en deel je ze?"),
       opts: [O("podcasts", "Podcasts", "Podcasts"), O("newsletters", "Newsletters", "Nieuwsbrieven"), O("linkedin", "LinkedIn", "LinkedIn"),
-             O("video", "Video", "Video"), O("events", "Live events", "Live events"), O("books", "Books & articles", "Boeken & artikels")],
-      sl: { k: "spot", q: L("When it comes to telling a story, you prefer…", "Als het over verhalen vertellen gaat, verkies je…"),
-            a: L("Behind the scenes", "Achter de schermen"), b: L("In the spotlight", "In de schijnwerpers"), same: L("Similar spotlight comfort", "Even comfortabel in de schijnwerpers") } },
+             O("video", "Video", "Video"), O("events", "Live events", "Live events"), O("books", "Books & articles", "Boeken & artikels")] },
     { id: "matchpoint", icon: "match", title: L("Matchpoint", "Matchpoint"), key: "goals",
       q: L("What do you hope a new connection brings you?", "Wat hoop je dat een nieuwe connectie je brengt?"),
       opts: [O("mentee", "Find a mentor", "Een mentor vinden"), O("mentor", "Be a mentor", "Mentor zijn"),
              O("collab", "Start a collaboration", "Een samenwerking starten"), O("learn", "Learn something new", "Iets nieuws leren"),
              O("expertise", "Share my expertise", "Mijn expertise delen"), O("newrole", "Explore a new role", "Een nieuwe rol verkennen"),
-             O("people", "Just meet people", "Gewoon mensen leren kennen")],
-      sl: { k: "meet", q: L("You connect best in…", "Je legt het best contact in…"),
-            a: L("One-to-one chats", "Gesprekken één op één"), b: L("Group conversations", "Groepsgesprekken"), same: L("Same way of meeting", "Dezelfde manier van ontmoeten") } },
+             O("people", "Just meet people", "Gewoon mensen leren kennen")] },
     { id: "wellbeing", icon: "heart", title: L("Wellbeing", "Wellbeing"), key: "recharge",
       q: L("How do you recharge?", "Hoe laad jij op?"),
       opts: [O("sport", "Sport", "Sport"), O("nature", "Nature walks", "Wandelen in de natuur"), O("reading", "Reading", "Lezen"),
              O("family", "Family time", "Tijd met familie"), O("music", "Music", "Muziek"), O("mindful", "Mindfulness", "Mindfulness"),
-             O("cooking", "Cooking", "Koken"), O("travel", "Travel", "Reizen")],
-      sl: { k: "rhythm", q: L("Your natural rhythm is…", "Jouw natuurlijke ritme is…"),
-            a: L("Early bird", "Vroege vogel"), b: L("Night owl", "Nachtuil"), same: L("Same daily rhythm", "Hetzelfde dagritme") } },
+             O("cooking", "Cooking", "Koken"), O("travel", "Travel", "Reizen")] },
     { id: "kubx", icon: "coin", title: L("Kubx", "Kubx"), key: "motivators",
       q: L("What motivates you most at work?", "Wat motiveert jou het meest op het werk?"),
       opts: [O("recognition", "Recognition", "Erkenning"), O("growth", "Learning & growth", "Leren & groeien"), O("impact", "Impact", "Impact"),
-             O("team", "Team moments", "Teammomenten"), O("autonomy", "Autonomy", "Autonomie"), O("reward", "Financial reward", "Financiële beloning")],
-      sl: { k: "reward", q: L("What feels better to you?", "Wat voelt voor jou beter?"),
-            a: L("Personal wins", "Persoonlijke successen"), b: L("Team wins", "Teamsuccessen"), same: L("Same view on rewards", "Dezelfde kijk op beloning") } }
+             O("team", "Team moments", "Teammomenten"), O("autonomy", "Autonomy", "Autonomie"), O("reward", "Financial reward", "Financiële beloning")] }
   ];
 
   var LABELS = { mentor_fit: L("Mentor fit", "Mentor-match") };
@@ -52,14 +42,12 @@
 
   /* Whitelist + clean whatever is stored, so bad data can never break the matching. */
   function sanitize(a) {
-    var out = { sl: {} };
+    var out = {};
     a = a || {};
     STEPS.forEach(function (s) {
       var valid = s.opts.map(function (o) { return o.k; });
       var list = Array.isArray(a[s.key]) ? a[s.key] : [];
       out[s.key] = uniq(list.filter(function (k) { return valid.indexOf(k) >= 0; }));
-      var v = a.sl && a.sl[s.sl.k];
-      out.sl[s.sl.k] = (typeof v === "number" && isFinite(v)) ? Math.max(0, Math.min(100, v)) : 50;
     });
     return out;
   }
@@ -76,23 +64,20 @@
     return i / (a.length + b.length - i);
   }
 
-  /* PowerMatch score between two (sanitized) answer sets. Higher = better fit. */
+  /* Power Twin score between two (sanitized) answer sets. Higher = better fit. */
   function score(a, b) {
     var mentorFit = (a.goals.indexOf("mentee") >= 0 && b.goals.indexOf("mentor") >= 0) ||
                     (b.goals.indexOf("mentee") >= 0 && a.goals.indexOf("mentor") >= 0);
     var goalScore = Math.min(1, jac(a.goals, b.goals) + (mentorFit ? 0.6 : 0));
-    var d = 0;
-    STEPS.forEach(function (s) { d += Math.abs(a.sl[s.sl.k] - b.sl[s.sl.k]); });
-    var sliderSim = 1 - (d / STEPS.length) / 100;
-    var total = 0.20 * jac(a.fleet, b.fleet) + 0.15 * jac(a.media, b.media) + 0.25 * goalScore +
-                0.15 * jac(a.recharge, b.recharge) + 0.15 * jac(a.motivators, b.motivators) + 0.10 * sliderSim;
+    var total = 0.22 * jac(a.fleet, b.fleet) + 0.16 * jac(a.media, b.media) + 0.30 * goalScore +
+                0.16 * jac(a.recharge, b.recharge) + 0.16 * jac(a.motivators, b.motivators);
     var shared = [].concat(inter(a.fleet, b.fleet), inter(a.goals, b.goals), inter(a.motivators, b.motivators),
                            inter(a.recharge, b.recharge), inter(a.media, b.media));
     if (mentorFit) shared.push("mentor_fit");
     return { score: total, shared: shared };
   }
 
-  /* Pair everybody with exactly one PowerMatch (a trio if the number of people is odd).
+  /* Pair everybody with exactly one Power Twin (a trio if the number of people is odd).
      people: [{id, answers}] -> {rows:[{employee_id, partner_id, score, shared}], pairs, trios} */
   function pairUp(people) {
     var P = people.filter(function (p) { return isComplete(p.answers); })

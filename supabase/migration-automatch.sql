@@ -1,10 +1,10 @@
--- Automatic PowerMatch. Run once in the Supabase SQL editor (after schema.sql).
+-- Automatic Power Twin. Run once in the Supabase SQL editor (after schema.sql).
 --
 -- How it works
 --   * A job runs every minute (pg_cron) and counts the employees who completed the form.
 --   * From 100 completed forms (min) it pairs everybody. It pairs again at 150, 200, ... (every `step`).
---   * While "Show PowerMatch" is OFF, every run re-pairs everybody from scratch (best overall result).
---   * Once "Show PowerMatch" is ON, existing pairs stay fixed. People who complete the form later
+--   * While "Show Power Twin" is OFF, every run re-pairs everybody from scratch (best overall result).
+--   * Once "Show Power Twin" is ON, existing pairs stay fixed. People who complete the form later
 --     are paired with each other as soon as there are two of them (a trio when odd).
 --   * Admin settings (min, step, on/off, run now) live in the admin page.
 -- The scoring below mirrors js/shared.js (score + pairUp). If you change the questions or weights, change both.
@@ -73,7 +73,6 @@ language plpgsql security definer set search_path = public as $$
 declare
   n int; i int; j int; x int; y int; k int; r record;
   ids uuid[]; m1 int[]; m2 int[]; m3 int[]; m4 int[]; m5 int[];
-  s1 float8[]; s2 float8[]; s3 float8[]; s4 float8[]; s5 float8[];
   mx float8[];
   used boolean[]; pa int[] := '{}'; pb int[] := '{}'; np int := 0; leftover int[] := '{}';
   improved boolean := true; passes int := 0; t0 timestamptz := clock_timestamp();
@@ -86,13 +85,8 @@ begin
          array_agg(public.ep_mask(p.answers,'media') order by p.employee_id),
          array_agg(public.ep_mask(p.answers,'goals') order by p.employee_id),
          array_agg(public.ep_mask(p.answers,'recharge') order by p.employee_id),
-         array_agg(public.ep_mask(p.answers,'motivators') order by p.employee_id),
-         array_agg(public.ep_slider(p.answers,'plan') order by p.employee_id),
-         array_agg(public.ep_slider(p.answers,'spot') order by p.employee_id),
-         array_agg(public.ep_slider(p.answers,'meet') order by p.employee_id),
-         array_agg(public.ep_slider(p.answers,'rhythm') order by p.employee_id),
-         array_agg(public.ep_slider(p.answers,'reward') order by p.employee_id)
-  into ids, m1, m2, m3, m4, m5, s1, s2, s3, s4, s5
+         array_agg(public.ep_mask(p.answers,'motivators') order by p.employee_id)
+  into ids, m1, m2, m3, m4, m5
   from public.profiles p join public.employees e on e.id = p.employee_id
   where public.ep_complete(p.answers)
     and (not p_only_unmatched or not exists (select 1 from public.matches m where m.employee_id = p.employee_id));
@@ -105,13 +99,12 @@ begin
   mx := array_fill(0::float8, array[n * n]);
   for i in 1..n loop
     for j in i+1..n loop
-      v := 0.20::float8 * public.ep_jac(m1[i], m1[j])
-         + 0.15::float8 * public.ep_jac(m2[i], m2[j])
-         + 0.25::float8 * least(1::float8, public.ep_jac(m3[i], m3[j])
+      v := 0.22::float8 * public.ep_jac(m1[i], m1[j])
+         + 0.16::float8 * public.ep_jac(m2[i], m2[j])
+         + 0.30::float8 * least(1::float8, public.ep_jac(m3[i], m3[j])
               + case when ((m3[i] & 1) <> 0 and (m3[j] & 2) <> 0) or ((m3[j] & 1) <> 0 and (m3[i] & 2) <> 0) then 0.6::float8 else 0::float8 end)
-         + 0.15::float8 * public.ep_jac(m4[i], m4[j])
-         + 0.15::float8 * public.ep_jac(m5[i], m5[j])
-         + 0.10::float8 * (1 - ((abs(s1[i]-s1[j]) + abs(s2[i]-s2[j]) + abs(s3[i]-s3[j]) + abs(s4[i]-s4[j]) + abs(s5[i]-s5[j])) / 5::float8) / 100::float8);
+         + 0.16::float8 * public.ep_jac(m4[i], m4[j])
+         + 0.16::float8 * public.ep_jac(m5[i], m5[j]);
       mx[(i-1)*n + j] := v; mx[(j-1)*n + i] := v;
     end loop;
   end loop;

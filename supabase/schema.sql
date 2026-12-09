@@ -29,9 +29,9 @@ end $$;
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
   features jsonb not null default jsonb_build_object(
-    'match_form',   true,    -- employees can fill in / edit the PowerMatch form
+    'match_form',   true,    -- employees can fill in / edit the Power Twin form
     'visit_form',   true,    -- employees can rank the Be-One visit time slots
-    'match_result', false,   -- employees can see their PowerMatch
+    'match_result', false,   -- employees can see their Power Twin
     'visit_result', false    -- employees can see their assigned Be-One time slot
   )
 );
@@ -163,6 +163,8 @@ begin
   if eid is null then raise exception 'invalid'; end if;
   select features into f from public.settings where id = 1;
   if not coalesce((f ->> 'match_form')::boolean, false) then raise exception 'closed'; end if;
+  if coalesce((f ->> 'visit_form')::boolean, false)
+     and not exists (select 1 from public.visit_prefs where employee_id = eid) then raise exception 'visit_first'; end if;
   if p_answers is null or jsonb_typeof(p_answers) <> 'object' or length(p_answers::text) > 4000 then
     raise exception 'bad_input';
   end if;
