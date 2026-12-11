@@ -55,11 +55,11 @@ create table if not exists public.profiles (
 
 create table if not exists public.visit_slots (
   id int primary key,
-  label text not null,                     -- e.g. '19:35 – 20:15'
+  label text not null,                     -- e.g. '19:45 – 20:15'
   capacity int not null default 50 check (capacity >= 0)
 );
 insert into public.visit_slots (id, label, capacity) values
-  (1, '19:35 – 20:15', 50),
+  (1, '19:45 – 20:15', 50),
   (2, '20:20 – 21:00', 50),
   (3, '21:05 – 22:50', 50)
 on conflict do nothing;

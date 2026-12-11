@@ -24,7 +24,7 @@
   }
   function load() { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.features) return s; } catch (e) {} return fresh(); }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
-  var SLOTS = [{ id: 1, label: "19:35 – 20:15" }, { id: 2, label: "20:20 – 21:00" }, { id: 3, label: "21:05 – 22:50" }];
+  var SLOTS = [{ id: 1, label: "19:45 – 20:15" }, { id: 2, label: "20:20 – 21:00" }, { id: 3, label: "21:05 – 22:50" }];
   function emp(t) { t = String(t || "").trim().toLowerCase(); return PEOPLE.filter(function (p) { return p[0] === t; })[0]; }
 
   function computeResults(st) {

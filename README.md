@@ -9,7 +9,7 @@ Files: `index.html` (employees), `admin.html` (control room), `js/`, `css/`, `su
 
 ## Go live
 1. **Supabase**: create a project in an EU region (e.g. Frankfurt).
-2. **SQL editor**: paste and run `supabase/schema.sql`. It seeds the 3 visit slots (19:35–20:15, 20:20–21:00, 21:05–22:50; capacity 50 each, editable in admin).
+2. **SQL editor**: paste and run `supabase/schema.sql`. It seeds the 3 visit slots (19:45–20:15, 20:20–21:00, 21:05–22:50; capacity 50 each, editable in admin).
 3. **Admin user**: Authentication → Users → add user (email + password). Then in the SQL editor:
    `insert into public.admins (user_id) select id from auth.users where email = 'you@company.com';`
    In Authentication settings, disable public sign-ups.
