@@ -38,10 +38,12 @@
   function readToken() {
     var h = (location.hash || "").replace(/^#/, "");
     if (h.indexOf("c=") === 0 || h.indexOf("b=") === 0) h = h.slice(2);
-    h = h.trim().toLowerCase();
+    var q = (location.search.match(/[?&]c=([A-Za-z0-9-]+)/) || [])[1] || "";
+    h = (h || q).trim().toLowerCase();
     if (/^[a-z0-9-]{3,64}$/.test(h)) {
-      // the code stays in the address bar on purpose: "Add to Home Screen" saves this exact link, so the app opens already signed in
       lsSet("ep_token", h);
+      // Keep the code in the address as ?c=... so "Add to Home Screen" saves a link that opens already signed in
+      try { history.replaceState(null, "", location.pathname + "?c=" + h); } catch (e) {}
       return h;
     }
     return lsGet("ep_token");
