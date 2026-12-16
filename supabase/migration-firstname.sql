@@ -35,3 +35,6 @@ begin
   end if;
   return res;
 end $$;
+
+-- Make the API see the new column right away.
+notify pgrst, 'reload schema';

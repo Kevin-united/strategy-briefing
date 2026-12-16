@@ -167,9 +167,9 @@
       return true;
     });
     var out = intro("People", "Everyone who can open the app. There are no passwords: each person gets a personal link. Add people here, then send them their links.");
-    out += card("1. Add people", "Upload a CSV file. Existing email addresses are skipped, so you can safely upload again when someone joins late.",
+    out += card("1. Add people", "Upload a CSV file. Existing email addresses are skipped, so you can safely upload again when someone joins late. If the file has a first_name column, existing people are updated with it.",
       '<div class="row"><label class="btn sm">Choose CSV file<input type="file" id="csv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="tpl">Download an example file</button></div>' +
-      '<p class="help">Columns: <b>name</b> and <b>email</b> are required, <b>role</b> and <b>linkedin</b> (a full https link) are optional. Comma or semicolon both work.</p>');
+      '<p class="help">Columns: <b>name</b> and <b>email</b> are required, <b>first_name</b> (what the app shows), <b>role</b> and <b>linkedin</b> (a full https link) are optional. Comma or semicolon both work.</p>');
     out += card("2. Send personal links", "Each person needs their own link to open the app. Download the list and send the links yourself, for example with a mail merge.",
       '<div class="row">' + expBtn("links", "Download personal links (CSV)", "") + expBtn("qr", "Open printable QR sheet") + '</div><p class="help">The QR sheet is a print page with every ticket QR code. Use it as a backup for people who cannot open their phone.</p>');
     out += card("Everyone (" + d.employees.length + ")", "See at a glance who still has to do something.",
