@@ -47,7 +47,7 @@
 
   /* ---------- helpers ---------- */
   function appBase() { return (cfg.APP_URL || (location.origin + location.pathname.replace(/admin\.html$/, "index.html"))).replace(/#.*$/, ""); }
-  function linkFor(e) { return appBase() + "#" + e.token; }
+  function linkFor(e) { var b = appBase().replace(/index\.html$/, ""); if (!/\/$/.test(b)) b += "/"; return b + "?c=" + e.token; }
   function download(name, text) {
     var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" })); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -506,7 +506,7 @@
   function doorCounts() { return S.d.checkins.length + " / " + S.d.employees.length; }
   function beep(ok) { try { var C = window.AudioContext || window.webkitAudioContext, a = new C(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(function () { o.stop(); a.close(); }, ok ? 120 : 300); } catch (e) {} try { navigator.vibrate && navigator.vibrate(ok ? 80 : [120, 60, 120]); } catch (e) {} }
   function parseQr(text, expect) {
-    var t = String(text || "").trim(), i = t.indexOf("#"); if (i >= 0) t = t.slice(i + 1);
+    var t = String(text || "").trim(), qm = t.match(/[?&]c=([A-Za-z0-9]+)/), i = t.indexOf("#"); if (qm) t = "c=" + qm[1]; else if (i >= 0) t = t.slice(i + 1);
     var kind = "door"; if (t.indexOf("b=") === 0) { kind = "beone"; t = t.slice(2); } else if (t.indexOf("c=") === 0) t = t.slice(2);
     if (!/^[A-Za-z0-9]{6,32}$/.test(t)) return null;
     if (kind !== expect) return { error: expect === "door" ? "That is the Be-One QR code. Use the Be-One scanner in the Be-One groups tab." : "That is the door ticket. Ask for the Be-One QR code (Be-One tab in the app)." };
