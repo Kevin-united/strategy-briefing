@@ -125,7 +125,7 @@
     var none = st.n === 0, F = st.F;
     var S1 = { done: pl("ok", "Done"), prog: pl("now", "In progress"), todo: pl("dim", "To do"), locked: pl("dim", "Start with step 1"), manual: pl("dim", "Your step") };
     var steps = [];
-    steps.push({ t: "Add your employees", s: none ? "todo" : "done", p: none ? "Upload a CSV file with a name and email for everyone. Each person automatically gets a personal link. There are no passwords." : st.n + " people added. Each has a personal link. Late joiners can be added with another CSV; existing emails are skipped.", a: goBtn("people", none ? "Add people" : "Open People", none ? "" : "ghost") });
+    steps.push({ t: "Add your employees", s: none ? "todo" : "done", p: none ? "Upload a CSV file with a name, first name and email for everyone. Each person automatically gets a personal link. There are no passwords." : st.n + " people added. Each has a personal link. Late joiners can be added with another CSV; existing emails are skipped.", a: goBtn("people", none ? "Add people" : "Open People", none ? "" : "ghost") });
     steps.push({ t: "Send everyone their personal link", s: none ? "locked" : "manual", p: "Download the list of links and send each person their own link, for example with a mail merge. The app does not send emails itself.", a: expBtn("links", "Download personal links") });
     steps.push({ t: "Employees fill in the two forms", s: none ? "locked" : (st.complete >= st.n && st.chosen >= st.n ? "done" : (st.complete + st.chosen > 0 ? "prog" : "todo")),
       p: "Each employee first ranks the three Be-One time options. Only then does the Power Twin form open for them. Then they answer five short questions.", bars: [bar(st.complete, st.n, st.complete + " of " + st.n + " completed the Power Twin form"), bar(st.chosen, st.n, st.chosen + " of " + st.n + " chose their Be-One time")],
@@ -267,8 +267,8 @@
     var d = S.d, eb = byId(d.employees), sl = byId(d.slots), pr = byId(d.prefs, "employee_id"), as = byId(d.assigns, "employee_id"), gb = byId(d.groups || []), c = byId(d.checkins, "employee_id");
     return [
       { id: "links", title: "Personal links", file: "personal-links.csv", n: d.employees.length, unit: "people",
-        what: "One row per employee with their unique code and personal link.", use: "Send each person their link, for example with a mail merge in Outlook or Mailchimp.", cols: ["name", "email", "code", "link"],
-        rows: function () { return [["name", "email", "code", "link"]].concat(d.employees.map(function (e) { return [e.name, e.email, e.token, linkFor(e)]; })); } },
+        what: "One row per employee with their unique code and personal link.", use: "Send each person their link, for example with a mail merge in Outlook or Mailchimp.", cols: ["name", "first_name", "email", "code", "link"],
+        rows: function () { return [["name", "first_name", "email", "code", "link"]].concat(d.employees.map(function (e) { return [e.name, e.first_name || "", e.email, e.token, linkFor(e)]; })); } },
       { id: "qr", title: "Printable QR sheet", print: true, n: d.employees.length, unit: "QR codes",
         what: "A print page with the ticket QR code and name of every employee.", use: "A backup for people who cannot open their phone, or for printed badges. Opens in a new tab; press Print there.", cols: [] },
       { id: "visit", title: "Times and groups", file: "visit-slots.csv", n: d.employees.length, unit: "people",
@@ -344,7 +344,7 @@
     });
     var fl = one("#filter"); if (fl) fl.oninput = function () { S.filter = fl.value; var pos = fl.selectionStart; render(); var n = one("#filter"); n.focus(); n.setSelectionRange(pos, pos); };
     all("[data-copy]").forEach(function (b) { b.onclick = function () { var e = S.d.employees.filter(function (x) { return x.id === b.getAttribute("data-copy"); })[0]; var l = linkFor(e); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { msg("ok", "Link copied for " + e.name); }, function () { window.prompt("Copy this link", l); }); }; });
-    on("#tpl", function () { download("employees-example.csv", toCsv([["name", "email", "role", "linkedin"], ["Sara Peeters", "sara.peeters@example.com", "Energy consultant", "https://www.linkedin.com/in/example"]])); });
+    on("#tpl", function () { download("employees-example.csv", toCsv([["name", "first_name", "email", "role", "linkedin"], ["PEETERS Sara", "Sara", "sara.peeters@example.com", "Energy consultant", "https://www.linkedin.com/in/example"]])); });
     var csv = one("#csv"); if (csv) csv.onchange = function () { if (csv.files[0]) importCsv(csv.files[0]); };
 
     on("#saveslots", function () {
@@ -392,17 +392,19 @@
     fr.onload = function () {
       var rows = parseCsv(String(fr.result)), head = rows.shift() || [], idx = {};
       head.forEach(function (h, i) { idx[h.trim().toLowerCase()] = i; });
-      if (idx.name == null || idx.email == null) return msg("err", "The CSV needs the columns: name, email (role and linkedin are optional).");
+      if (idx.name == null || idx.email == null) return msg("err", "The CSV needs the columns: name, email (first_name, role and linkedin are optional; first_name is what the app shows).");
       var seen = {}, bad = 0, list = [];
       rows.forEach(function (r) {
         var name = (r[idx.name] || "").trim(), email = (r[idx.email] || "").trim().toLowerCase();
         if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || seen[email]) { bad++; return; }
         seen[email] = 1;
         var li = idx.linkedin != null ? (r[idx.linkedin] || "").trim() : "";
-        list.push({ name: name, email: email, role: idx.role != null ? (r[idx.role] || "").trim() || null : null, linkedin: /^https:\/\//.test(li) ? li : null });
+        var row = { name: name, email: email, role: idx.role != null ? (r[idx.role] || "").trim() || null : null, linkedin: /^https:\/\//.test(li) ? li : null };
+        if (idx.first_name != null) row.first_name = (r[idx.first_name] || "").trim() || null;
+        list.push(row);
       });
       var before = S.d.employees.length;
-      chunked(list, function (part) { return sb.from("employees").upsert(part, { onConflict: "email", ignoreDuplicates: true }); })
+      chunked(list, function (part) { return sb.from("employees").upsert(part, { onConflict: "email", ignoreDuplicates: idx.first_name == null }); })
         .then(loadAll).then(function () { msg("ok", "Imported " + (S.d.employees.length - before) + " new employees (" + (list.length - (S.d.employees.length - before)) + " already existed, " + bad + " rows skipped as invalid or duplicate)."); }, fail);
     };
     fr.readAsText(file);

@@ -71,6 +71,7 @@
 
   /* ---------- shared view bits ---------- */
   function swirl() { var d = "M-10 110 C80 20 260 10 390 62 C480 98 450 142 340 130 C230 116 120 40 230 24 C330 10 440 60 500 30"; return '<svg class="swirl" viewBox="0 0 480 150" preserveAspectRatio="none" aria-hidden="true"><path class="base" pathLength="1000" d="' + d + '"/><path class="comet" pathLength="1000" d="' + d + '"/></svg>'; }
+  function firstName(me) { return ((me && me.first_name) || (me && me.name) || "").trim().split(" ")[0]; }
   function hero(big, hi) { return '<div class="hero ' + (big ? "big" : "") + '">' + swirl() + '<div class="in"><div class="brand">Be-One</div><h1 class="display">Feel the<br>Energy</h1>' + (hi ? '<div class="hi">' + esc(hi) + '</div>' : "") + '</div></div>'; }
   function langs() { return ""; }
   function lab(o) { return esc(I18N.pick(o)); }
@@ -106,7 +107,7 @@
 
   function viewHome() {
     var d = S.data, f = d.features, done = EP.isComplete(d.profile), ranked = !!(d.ranking && d.ranking.length);
-    var out = hero(false, t("hello", { name: (d.me.name || "").split(" ")[0] })) + '<main>';
+    var out = hero(false, t("hello", { name: firstName(d.me) })) + '<main>';
     out += ticketCard(d);
     out += '<h2 class="sec">' + t("todo") + '</h2>';
     var locked = f.visit_form && !ranked && !done;      // the Be-One time comes first
@@ -181,7 +182,7 @@
   function ticketCard(d) {
     if (!window.EPQR || !S.token) return "";
     var base = (cfg.APP_URL || (location.origin + location.pathname)).replace(/#.*$/, "");
-    return '<div class="card ticket"><div class="qr" role="img" aria-label="QR">' + window.EPQR.svg(base + "#" + S.token, { margin: 1 }) + '</div><div class="tinfo"><div class="eyebrow">' + t("ticketTitle") + '</div><h3>' + esc(d.me.name) + '</h3><div class="muted">' + t("ticketText") + '</div></div></div>';
+    return '<div class="card ticket"><div class="qr" role="img" aria-label="QR">' + window.EPQR.svg(base + "#" + S.token, { margin: 1 }) + '</div><div class="tinfo"><div class="eyebrow">' + t("ticketTitle") + '</div><h3>' + esc(firstName(d.me)) + '</h3><div class="muted">' + t("ticketText") + '</div></div></div>';
   }
   function demoPanel() {
     var f = DEMO.features();

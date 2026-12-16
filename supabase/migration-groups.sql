@@ -41,7 +41,7 @@ begin
   select features into f from public.settings where id = 1;
   res := jsonb_build_object(
     'features', f,
-    'me', jsonb_build_object('name', e.name, 'role', e.role),
+    'me', jsonb_build_object('name', e.name, 'first_name', e.first_name, 'role', e.role),
     'profile', (select answers from public.profiles where employee_id = e.id),
     'ranking', (select to_jsonb(ranking) from public.visit_prefs where employee_id = e.id),
     'slots', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'label', label) order by id), '[]'::jsonb) from public.visit_slots)

@@ -41,6 +41,7 @@ create table if not exists public.employees (
   id uuid primary key default gen_random_uuid(),
   token text not null unique default public.new_token(),
   name text not null,
+  first_name text,                         -- shown in the app (greeting and ticket); name stays the full name
   email text unique,
   role text,
   linkedin text,
@@ -133,7 +134,7 @@ begin
   select features into f from public.settings where id = 1;
   res := jsonb_build_object(
     'features', f,
-    'me', jsonb_build_object('name', e.name, 'role', e.role),
+    'me', jsonb_build_object('name', e.name, 'first_name', e.first_name, 'role', e.role),
     'profile', (select answers from public.profiles where employee_id = e.id),
     'ranking', (select to_jsonb(ranking) from public.visit_prefs where employee_id = e.id),
     'slots', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'label', label) order by id), '[]'::jsonb) from public.visit_slots)
