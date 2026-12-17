@@ -7,5 +7,6 @@ window.APP_CONFIG = {
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: "",
   APP_URL: "",           // optional: public address of index.html, used for the personal links in the admin export
+  VAPID_PUBLIC_KEY: "",  // public key for push notifications (from: npx web-push generate-vapid-keys). The private key goes only in Supabase secrets.
   SPEAKAP_URL: ""        // optional: address of your Speakap network; shown as a message button on the Energy Twin
 };

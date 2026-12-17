@@ -4,6 +4,7 @@
   var cfg = window.APP_CONFIG || {}, t = I18N.t, EP = window.EP;
 
   var ICONS = {
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     car: '<path d="M5 16h14v-4.5L17 7H7l-2 4.5V16zM5 11.5h14M7 16v3M17 16v3"/><circle cx="8.5" cy="13.5" r=".6"/><circle cx="15.5" cy="13.5" r=".6"/>',
     play: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>',
     match: '<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>',
@@ -115,10 +116,55 @@
   }
 
 
+  /* ---------- push notifications ---------- */
+  function b64u(s) { var p = "=".repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+  function pushSupport() {
+    var base = !!(cfg.VAPID_PUBLIC_KEY && sb && sb.functions);
+    if (!base) return { show: false };
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+    if (ios && !standalone) return { show: true, needInstall: true };
+    var ok = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    return { show: ok, denied: ok && Notification.permission === "denied", on: ok && Notification.permission === "granted" && lsGet("ep_push") === "1" };
+  }
+  function setManifest(token) {
+    // iPhone needs a web app manifest for notifications. It carries this person's own link, so the home-screen app opens signed in.
+    try {
+      if (!token || document.querySelector('link[rel="manifest"]')) return;
+      var base = location.origin + location.pathname.replace(/[^\/]*$/, "");
+      var m = { name: "Energy Passport", short_name: "Energy", start_url: base + "?c=" + token, scope: base, display: "standalone", background_color: "#0A0402", theme_color: "#0A0402",
+        icons: [{ src: base + "icons/icon-192.png", sizes: "192x192", type: "image/png" }, { src: base + "icons/icon-512.png", sizes: "512x512", type: "image/png" }] };
+      var l = document.createElement("link"); l.rel = "manifest"; l.href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: "application/manifest+json" })); document.head.appendChild(l);
+    } catch (e) {}
+  }
+  function pushCard() {
+    var P = pushSupport(); if (!P.show) return "";
+    var on = S.pushOn || P.on, body;
+    if (on) body = '<div class="muted">' + t("pushOn") + '</div>';
+    else if (P.needInstall) body = '<div class="muted">' + t("pushInstall") + '</div>';
+    else if (P.denied) body = '<div class="muted">' + t("pushDenied") + '</div>';
+    else body = '<div class="muted" style="margin-bottom:14px">' + t("pushText") + '</div><button class="block" data-push' + (S.busy ? " disabled" : "") + '>' + t("pushBtn") + '</button>';
+    return '<div class="card formcard"><div class="top"><div class="iconbox">' + ic("bell", 22) + '</div>' + (on ? statusPill("done") : "") + '</div><h3>' + t("pushTitle") + '</h3>' + body + '</div>';
+  }
+  function enablePush() {
+    if (S.busy || !("Notification" in window)) return;
+    var asked = Notification.requestPermission();          // must be called straight from the tap
+    S.busy = true; render();
+    var fin = function (ok, key) { S.busy = false; if (ok) { S.pushOn = true; lsSet("ep_push", "1"); toast(t("pushDone")); } else { toast(t(key || "pushErr")); } };
+    Promise.resolve(asked).then(function (perm) {
+      if (perm !== "granted") return fin(false, "pushDenied");
+      return navigator.serviceWorker.register("sw.js").then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) { return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(cfg.VAPID_PUBLIC_KEY) }); });
+      }).then(function (sub) { return sb.rpc("save_push_sub", { p_token: S.token, p_sub: sub.toJSON() }); })
+        .then(function (r) { fin(!r.error && r.data === true); });
+    }).catch(function () { fin(false); });
+  }
+
   function viewHome() {
     var d = S.data, f = d.features, done = EP.isComplete(d.profile), ranked = !!(d.ranking && d.ranking.length);
     var out = hero(false, t("hello", { name: firstName(d.me) })) + '<main>';
     out += ticketCard(d);
+    out += pushCard();
     out += '<h2 class="sec">' + t("todo") + '</h2>';
     var locked = f.visit_form && !ranked && !done;      // the Be-One time comes first
     var vk = ranked ? "done" : f.visit_form ? "todo" : "closed";
@@ -284,7 +330,7 @@
     if (!S.data) {
       var inp = one("#codeIn");
       if (inp) {
-        var go = function (c) { c = (c || "").trim().toLowerCase(); if (!c) return; S.token = c; S.loading = true; lsSet("ep_token", c); render(); load(); };
+        var go = function (c) { c = (c || "").trim().toLowerCase(); if (!c) return; S.token = c; S.loading = true; lsSet("ep_token", c); setManifest(c); render(); load(); };
         one("#goBtn").onclick = function () { go(inp.value); };
         inp.onkeydown = function (e) { if (e.key === "Enter") go(inp.value); };
         q("[data-code]").forEach(function (b) { b.onclick = function () { go(b.getAttribute("data-code")); }; });
@@ -304,6 +350,7 @@
       render(); window.scrollTo(0, 0);
     };
     q("[data-spk]").forEach(function (b) { b.onclick = function () { S.spk = b.getAttribute("data-spk"); render(); }; });
+    var pb = one("[data-push]"); if (pb) pb.onclick = enablePush;
     var sc = one("[data-spkcancel]"); if (sc) sc.onclick = function () { S.spk = null; render(); };
     var ss = one("[data-spksend]"); if (ss) ss.onclick = function () {
       var pid = ss.getAttribute("data-spksend"), txt = (one("#spkText") || {}).value || "";
@@ -357,6 +404,7 @@
 
   /* ---------- start ---------- */
   S.token = readToken();
+  setManifest(S.token);
   window.addEventListener("hashchange", function () { var tk = readToken(); if (tk && tk !== S.token) { S.token = tk; S.loading = true; render(); load(); } });
   if (S.token) { render(); load(); } else { S.loading = false; render(); }
 })();

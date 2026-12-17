@@ -250,6 +250,45 @@
     box.innerHTML = list.length ? '<table><tbody>' + list.map(function (c) { return '<tr><td>' + esc((eb[c.employee_id] || {}).name) + '</td><td style="text-align:right;color:var(--mut)">' + fmtTime(c.checked_in_at) + '</td></tr>'; }).join("") + '</tbody></table>' : '<div class="empty"><b>Nobody yet</b>Checked-in guests appear here.</div>';
   }
 
+  /* ---------- Notifications ---------- */
+  var NT_TPL = [
+    ["Time to go to Be-One", "Het is tijd om naar Be-One te gaan."],
+    ["Visit starts soon", "Je bezoek aan Be-One begint binnenkort. Maak je klaar!"],
+    ["Event reminder", "Vandaag is het zover: Strategy Briefing! Toon je QR-code aan de inkom."]
+  ];
+  function ntState() { if (!S.nt) S.nt = { target: "all", title: "Be-One", body: "" }; return S.nt; }
+  function parseTarget(v) { var m = /^([gs]):(\d+)$/.exec(v || ""); return m ? { type: m[1] === "g" ? "group" : "slot", id: +m[2] } : { type: "all" }; }
+  function pushCall(target, title, body, dry) {
+    if (!sb.functions) return Promise.reject(new Error("Notifications need the live Supabase project."));
+    return sb.functions.invoke("push-send", { body: { target: target, title: title, body: body, dry: !!dry } }).then(function (r) {
+      var d = r.data;
+      if (r.error || !d || !d.ok) throw new Error(d && d.error === "not_configured" ? "The VAPID secrets are missing in Supabase." : d && d.error === "not_admin" ? "This account is not an admin." : "Could not send. Is the function push-send deployed (see the README)?");
+      return d;
+    });
+  }
+  function sendPush(target, title, body, label) {
+    pushCall(target, title, body, true).then(function (d) {
+      if (!d.devices) return msg("err", "Nobody in " + label + " has turned on notifications yet.");
+      if (!window.confirm("Send to " + d.people + " people (" + d.devices + " phones) in " + label + "?\n\n" + title + "\n" + body)) return;
+      return pushCall(target, title, body, false).then(function (r) { msg("ok", "Sent to " + r.sent + " phones" + (r.failed ? ", " + r.failed + " failed" : "") + (r.removed ? " (" + r.removed + " old devices removed)" : "") + "."); });
+    }).catch(fail);
+  }
+  function viewNotify() {
+    var n = ntState(), groups = S.d.groups.slice().sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    var opt = function (v, l) { return '<option value="' + v + '"' + (n.target === v ? " selected" : "") + '>' + esc(l) + '</option>'; };
+    var out = intro("Notifications", "Send a message to the phones of employees who turned on notifications in the app. Use it for reminders and for \u201cit is time to go to Be-One\u201d. It appears on their lock screen. Only people who turned it on can receive it, so send important news by email as well.");
+    out += card("Send a notification", "You see how many phones it reaches before anything is sent.",
+      '<div class="field"><label for="nt">Send to</label><select id="nt">' + opt("all", "Everyone") +
+      (groups.length ? '<optgroup label="One group">' + groups.map(function (g) { return opt("g:" + g.id, g.name); }).join("") + '</optgroup>' : '') +
+      '<optgroup label="One time slot">' + S.d.slots.map(function (x) { return opt("s:" + x.id, x.label); }).join("") + '</optgroup></select></div>' +
+      '<div class="field"><label for="ntitle">Title</label><input type="text" id="ntitle" maxlength="60" value="' + esc(n.title) + '"></div>' +
+      '<div class="field"><label for="nbody">Message (Dutch, up to 140 characters)</label><textarea id="nbody" rows="3" maxlength="140">' + esc(n.body) + '</textarea></div>' +
+      '<div class="row" style="margin-bottom:12px">' + NT_TPL.map(function (x, i) { return '<button class="ghost sm" data-tpl="' + i + '">' + esc(x[0]) + '</button>'; }).join("") + '</div>' +
+      '<div class="row"><button id="nsend">Send notification</button></div>' +
+      '<p class="help">The templates fill in the message in Dutch. You can change the text before sending.</p>');
+    return out;
+  }
+
   /* ---------- Be-One groups ---------- */
   function groupSetup() {
     return card("Set up groups", "Groups are people who visit Be-One together. You decide the groups yourself and import them from a CSV file.",
@@ -304,7 +343,7 @@
   }
 
   /* ---------- main view ---------- */
-  var TABGROUPS = [["", [["home", "Home"]]], ["Before the event", [["people", "People"], ["match", "Energy Twin"], ["slots", "Time slots"]]], ["On the night", [["door", "Door"], ["beone", "Be-One groups"]]], ["Anytime", [["downloads", "Downloads"]]]];
+  var TABGROUPS = [["", [["home", "Home"]]], ["Before the event", [["people", "People"], ["match", "Energy Twin"], ["slots", "Time slots"]]], ["On the night", [["door", "Door"], ["beone", "Be-One groups"], ["notify", "Notifications"]]], ["Anytime", [["downloads", "Downloads"]]]];
   function viewMain() {
     var st = stats();
     var badges = { people: st.n, match: st.paired || "", slots: st.assigned || "", door: st.door || "", beone: st.groups || "" };
@@ -312,7 +351,7 @@
       return '<div class="ngroup"><div class="cap">' + g[0] + '</div><div class="tr">' + g[1].map(function (t) { return '<button role="tab" aria-selected="' + (S.tab === t[0]) + '" class="tabbtn' + (S.tab === t[0] ? " act" : "") + '" data-atab="' + t[0] + '">' + t[1] + (badges[t[0]] ? '<span class="badge">' + badges[t[0]] + '</span>' : '') + '</button>'; }).join("") + '</div></div>';
     }).join("") + '</div></div>';
     var head = '<div class="top"><div><div class="eyebrow">Be-One &middot; Feel the Energy</div><h1>Control room</h1></div><div class="row"><span class="who">' + esc(S.user && S.user.email) + '</span><button class="ghost sm" id="refresh">Refresh data</button><button class="ghost sm" id="logout">Sign out</button></div></div>';
-    var views = { home: viewHome, people: viewPeople, match: viewMatch, slots: viewSlots, door: viewDoor, beone: viewBeone, downloads: viewDownloads };
+    var views = { home: viewHome, people: viewPeople, match: viewMatch, slots: viewSlots, door: viewDoor, beone: viewBeone, notify: viewNotify, downloads: viewDownloads };
     return head + nav + '<main class="page">' + (views[S.tab] || viewHome)(st) + '</main>';
   }
   function render() { root.innerHTML = S.loading ? '<div class="loading"><div class="eyebrow">Loading…</div></div>' : !S.user ? viewLogin() : S.recovery ? viewRecovery() : !S.ok ? viewDenied() : viewMain(); bind(); }
@@ -334,6 +373,14 @@
     var on = function (s, fn) { var el = one(s); if (el) el.onclick = fn; };
     on("#login", function () {
       sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) { S.loginMsg = r.error.message; return render(); } S.loginMsg = ""; S.loginOk = false; boot(); });
+    });
+    var nts = function (id, k) { var el = one(id); if (el) el.oninput = el.onchange = function () { ntState()[k] = el.value; }; };
+    nts("#nt", "target"); nts("#ntitle", "title"); nts("#nbody", "body");
+    all("[data-tpl]").forEach(function (b) { b.onclick = function () { var x = NT_TPL[+b.getAttribute("data-tpl")]; var n = ntState(); n.title = "Be-One"; n.body = x[1]; render(); }; });
+    on("#nsend", function () {
+      var n = ntState(); if (!n.body.trim()) return msg("err", "Write a message first.");
+      var lab = n.target === "all" ? "everyone" : (one("#nt").selectedOptions[0] || {}).textContent;
+      sendPush(parseTarget(n.target), n.title.trim() || "Be-One", n.body.trim(), lab);
     });
     on("#forgot", function () {
       var em = (one("#em").value || "").trim();
@@ -471,7 +518,7 @@
         infos.map(function (x) {
           var i = x.i;
           return '<tr><td><button class="ghost sm" data-gsel="' + x.g.id + '">' + esc(x.g.name) + '</button></td><td>' + (i.slot ? esc(slots[i.slot] ? slots[i.slot].label : "Option " + i.slot) : "–") + '</td><td>' + i.M + '</td><td>' + i.door + '/' + i.M + '</td><td>' + i.A + '/' + i.M + '</td><td>' + i.R + '/' + i.M + '</td><td>' + pill(i.status) + '</td><td>' + (i.firstIn ? fmtTime(i.firstIn) : "–") + '</td><td>' + (i.lastOut ? fmtTime(i.lastOut) : "–") + '</td>' +
-            '<td style="white-space:nowrap"><button class="ghost sm" data-gact="in" data-gid="' + x.g.id + '">All arrived</button> <button class="ghost sm" data-gact="out" data-gid="' + x.g.id + '">All back</button> <button class="ghost sm" data-gact="reset" data-gid="' + x.g.id + '">Reset</button></td></tr>';
+            '<td style="white-space:nowrap"><button class="ghost sm" data-gact="in" data-gid="' + x.g.id + '">All arrived</button> <button class="ghost sm" data-gact="out" data-gid="' + x.g.id + '">All back</button> <button class="ghost sm" data-gact="notify" data-gid="' + x.g.id + '">Notify</button> <button class="ghost sm" data-gact="reset" data-gid="' + x.g.id + '">Reset</button></td></tr>';
         }).join("") + '</tbody></table></div>';
       var sel = S.selGroup && gs.filter(function (g) { return g.id === S.selGroup; })[0];
       if (sel) {
@@ -488,6 +535,7 @@
   function reloadScans() { return selectAll("visit_scans").then(function (r) { S.d.scans = r; }); }
   function groupAction(gid, act) {
     var g = byId(S.d.groups)[gid], members = S.d.employees.filter(function (e) { return e.group_id === gid; }), sm = scanMap();
+    if (act === "notify") return sendPush({ type: "group", id: gid }, "Be-One", "Het is tijd om naar Be-One te gaan.", g.name);
     if (act === "reset") {
       if (!window.confirm("Remove all Be-One scans of " + g.name + "?")) return;
       var ids = members.map(function (e) { return e.id; }), parts = []; for (var i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));

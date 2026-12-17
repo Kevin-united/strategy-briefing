@@ -67,3 +67,14 @@ The match is called **Energy Twin**. When a twin is found, the card shows a "Stu
 2. In Resend, verify the domain of the marketing address and create an API key.
 3. Deploy the function: `supabase functions deploy twin-message --no-verify-jwt` (or paste `supabase/functions/twin-message/index.ts` in Dashboard > Edge Functions and turn Verify JWT off).
 4. In Dashboard > Edge Functions > Secrets add `RESEND_API_KEY` (the key, starts with `re_`) and `MAIL_FROM` (for example `Be-One <marketing@yourdomain.be>`). The key never goes in the app, the repo or a chat.
+
+## Push notifications (reminders and "time to go to Be-One")
+Employees can turn on notifications on the home screen of the app. The admin sends them from **Notifications** (everyone, one group or one time slot) and with the **Notify** button on each row of **Be-One groups**.
+
+1. Run `supabase/migration-push.sql` in the SQL editor.
+2. Create a key pair once, on any computer with Node: `npx web-push generate-vapid-keys`. Put the **public** key in `js/config.js` as `VAPID_PUBLIC_KEY`. The **private** key goes only in Supabase secrets, never in the app, the repo or a chat.
+3. In Dashboard > Edge Functions > Secrets add `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (for example `mailto:marcomhq@unitedconsulting.be`).
+4. Deploy the function with Verify JWT **on**: `supabase functions deploy push-send`.
+5. Upload the new files `sw.js` (in the root next to `index.html`) with the rest of the site.
+
+Notes: on iPhone, notifications only work after the app is added to the home screen (iOS 16.4 or newer) and notifications are turned on from that icon. Test this on a real iPhone and a real Android phone before the event. Delivery is best effort, so send important news by email as well.
