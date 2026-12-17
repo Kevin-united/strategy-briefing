@@ -1,5 +1,5 @@
 /* Shared logic for the employee app and the admin page:
-   the questions, the Power Twin score + pairing, and the Be-One visit slot assignment. */
+   the questions, the Energy Twin score + pairing, and the Be-One visit slot assignment. */
 (function (root) {
   "use strict";
 
@@ -64,7 +64,7 @@
     return i / (a.length + b.length - i);
   }
 
-  /* Power Twin score between two (sanitized) answer sets. Higher = better fit. */
+  /* Energy Twin score between two (sanitized) answer sets. Higher = better fit. */
   function score(a, b) {
     var mentorFit = (a.goals.indexOf("mentee") >= 0 && b.goals.indexOf("mentor") >= 0) ||
                     (b.goals.indexOf("mentee") >= 0 && a.goals.indexOf("mentor") >= 0);
@@ -77,7 +77,7 @@
     return { score: total, shared: shared };
   }
 
-  /* Pair everybody with exactly one Power Twin (a trio if the number of people is odd).
+  /* Pair everybody with exactly one Energy Twin (a trio if the number of people is odd).
      people: [{id, answers}] -> {rows:[{employee_id, partner_id, score, shared}], pairs, trios} */
   function pairUp(people) {
     var P = people.filter(function (p) { return isComplete(p.answers); })

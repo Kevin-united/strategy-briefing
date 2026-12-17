@@ -102,10 +102,18 @@
   }
   function personCard(m) {
     var li = safeUrl(m.linkedin), shared = (m.shared || []).filter(function (k) { return EP.LABELS[k]; });
+    var sp = safeUrl(m.speakap || cfg.SPEAKAP_URL), msg = "";
+    if (m.can_message && m.pid) {
+      if (S.spkSent && S.spkSent[m.pid]) msg = '<div class="muted" style="margin-top:16px">' + t("spkSent") + '</div>';
+      else if (S.spk === m.pid) msg = '<div style="margin-top:16px"><div class="muted" style="margin-bottom:8px">' + t("spkIntro") + '</div><textarea id="spkText" maxlength="280" rows="3" placeholder="' + esc(t("spkPlaceholder")) + '" style="width:100%"></textarea>' +
+        '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn" data-spksend="' + esc(m.pid) + '"' + (S.busy ? " disabled" : "") + '>' + t("spkSend") + '</button><button class="btn ghost" data-spkcancel="1">' + t("cancel") + '</button></div></div>';
+      else msg = '<button class="btn" style="display:block;width:100%;margin-top:16px" data-spk="' + esc(m.pid) + '">' + t("speakapBtn") + '</button>';
+    } else if (sp) msg = '<a class="btn" style="display:block;text-align:center;margin-top:16px" href="' + esc(sp) + '" target="_blank" rel="noopener noreferrer">' + t("speakapBtn") + '</a>';
     return '<div class="card formcard"><div class="person"><div class="av">' + esc(initials(m.name)) + '</div><div style="flex:1"><b>' + esc(m.name) + '</b><div class="muted">' + esc(m.role || "") + '</div></div>' +
-      (li ? '<a class="btn ghost sm" href="' + esc(li) + '" target="_blank" rel="noopener noreferrer">' + t("viewLinkedIn") + ' ' + ic("link", 13) + '</a>' : '') + '</div>' +
+      (li ? '<a class="btn ghost sm" href="' + esc(li) + '" target="_blank" rel="noopener noreferrer">' + t("viewLinkedIn") + ' ' + ic("link", 13) + '</a>' : '') + '</div>' + msg +
       (shared.length ? '<div class="eyebrow" style="margin:16px 0 8px">' + t("inCommon") + '</div><div class="tags">' + shared.map(function (k) { return '<span class="tag s">' + lab(EP.LABELS[k]) + '</span>'; }).join("") + '</div>' : '') + '</div>';
   }
+
 
   function viewHome() {
     var d = S.data, f = d.features, done = EP.isComplete(d.profile), ranked = !!(d.ranking && d.ranking.length);
@@ -195,7 +203,7 @@
       '<button class="ghost sm" data-demo="reset">' + t("demoReset") + '</button></div></details>';
   }
 
-  /* ---------- Power Twin form (one step per corner) ---------- */
+  /* ---------- Energy Twin form (one step per corner) ---------- */
   function draftKey() { return "ep_draft_" + S.token; }
   function saveDraft() { try { lsSet(draftKey(), JSON.stringify({ d: S.draft, step: S.step })); } catch (e) {} }
   function clearDraft() { lsSet(draftKey(), null); }
@@ -294,6 +302,18 @@
       if (S.step > 0) { S.step--; saveDraft(); }
       else { if (EP.isComplete(S.data.profile)) clearDraft(); S.editing = false; S.draft = null; S.tab = "home"; }
       render(); window.scrollTo(0, 0);
+    };
+    q("[data-spk]").forEach(function (b) { b.onclick = function () { S.spk = b.getAttribute("data-spk"); render(); }; });
+    var sc = one("[data-spkcancel]"); if (sc) sc.onclick = function () { S.spk = null; render(); };
+    var ss = one("[data-spksend]"); if (ss) ss.onclick = function () {
+      var pid = ss.getAttribute("data-spksend"), txt = (one("#spkText") || {}).value || "";
+      if (S.busy) return; S.busy = true; render();
+      var done = function (ok, code) { S.busy = false; if (ok) { S.spkSent = S.spkSent || {}; S.spkSent[pid] = true; S.spk = null; toast(t("spkSent")); } else { toast(code === "limit" ? t("spkLimit") : t("spkErr")); } };
+      if (!sb.functions) return setTimeout(function () { done(true); }, 400);   // demo mode
+      sb.functions.invoke("twin-message", { body: { token: S.token, pid: pid, text: txt } }).then(function (r) {
+        var code = r.error && r.error.context && r.error.context.status === 429 ? "limit" : "";
+        done(!r.error && r.data && r.data.ok, code);
+      }, function () { done(false); });
     };
     var hm = one("[data-home]"); if (hm) hm.onclick = function () { S.editing = false; S.draft = null; S.tab = "home"; render(); window.scrollTo(0, 0); };
     var ed = one("[data-edit]"); if (ed) ed.onclick = function () { startWizard(); render(); window.scrollTo(0, 0); };

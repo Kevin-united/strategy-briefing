@@ -95,9 +95,9 @@
 
   /* ---------- employee-app switches ---------- */
   var FEATS = {
-    match_form: ["Power Twin form", "Employees answer five short questions (after choosing their Be-One time, while that form is open). Turn off to lock their answers, for example after the deadline."],
+    match_form: ["Energy Twin form", "Employees answer five short questions (after choosing their Be-One time, while that form is open). Turn off to lock their answers, for example after the deadline."],
     visit_form: ["Be-One time form", "Employees rank the three Be-One time options. Turn off to lock their choices."],
-    match_result: ["Show Power Twin", "Employees see who their Power Twin is. Turn on when you want to reveal the matches. Once it is on, existing pairs no longer change."],
+    match_result: ["Show Energy Twin", "Employees see who their Energy Twin is. Turn on when you want to reveal the matches. Once it is on, existing pairs no longer change."],
     show_info: ["Show programme, corners and floor plan", "Employees see the evening programme, the five corners and the floor plan. The content comes from js/content.js. Turn on when that content is final."],
     visit_result: ["Show Be-One time and group", "Employees see their Be-One time and their group. Turn on after you saved the assignment and imported the groups."]
   };
@@ -112,7 +112,12 @@
   function viewLogin() {
     return '<div class="login"><div><div class="eyebrow">Energy Passport</div><h1>Control room</h1></div><p class="muted" style="margin:0">Sign in with your admin account. This page is for organisers only; employees use their personal link.</p>' +
       '<div class="field"><label for="em">Email</label><input type="email" id="em" autocomplete="username"></div><div class="field"><label for="pw">Password</label><input type="password" id="pw" autocomplete="current-password"></div>' +
-      (S.loginMsg ? '<div class="msg err">' + esc(S.loginMsg) + '</div>' : '') + '<button id="login">Sign in</button></div>';
+      (S.loginMsg ? '<div class="msg ' + (S.loginOk ? "ok" : "err") + '">' + esc(S.loginMsg) + '</div>' : '') + '<button id="login">Sign in</button><button class="ghost" id="forgot">Forgot password? Email me a link</button></div>';
+  }
+  function viewRecovery() {
+    return '<div class="login"><div><div class="eyebrow">Energy Passport</div><h1>Set a new password</h1></div><p class="muted" style="margin:0">Signed in as <b>' + esc(S.user && S.user.email) + '</b>. Choose a new password (at least 8 characters).</p>' +
+      '<div class="field"><label for="np1">New password</label><input type="password" id="np1" autocomplete="new-password"></div><div class="field"><label for="np2">Repeat password</label><input type="password" id="np2" autocomplete="new-password"></div>' +
+      (S.loginMsg ? '<div class="msg err">' + esc(S.loginMsg) + '</div>' : '') + '<button id="setpw">Save password</button></div>';
   }
   function viewDenied() {
     return '<div class="login"><h1>No access</h1><p class="muted" style="margin:0">You are signed in as <b>' + esc(S.user && S.user.email) + '</b>, but this account is not an administrator yet. Add it in Supabase (SQL editor):</p>' +
@@ -128,16 +133,16 @@
     steps.push({ t: "Add your employees", s: none ? "todo" : "done", p: none ? "Upload a CSV file with a name, first name and email for everyone. Each person automatically gets a personal link. There are no passwords." : st.n + " people added. Each has a personal link. Late joiners can be added with another CSV; existing emails are skipped.", a: goBtn("people", none ? "Add people" : "Open People", none ? "" : "ghost") });
     steps.push({ t: "Send everyone their personal link", s: none ? "locked" : "manual", p: "Download the list of links and send each person their own link, for example with a mail merge. The app does not send emails itself.", a: expBtn("links", "Download personal links") });
     steps.push({ t: "Employees fill in the two forms", s: none ? "locked" : (st.complete >= st.n && st.chosen >= st.n ? "done" : (st.complete + st.chosen > 0 ? "prog" : "todo")),
-      p: "Each employee first ranks the three Be-One time options. Only then does the Power Twin form open for them. Then they answer five short questions.", bars: [bar(st.complete, st.n, st.complete + " of " + st.n + " completed the Power Twin form"), bar(st.chosen, st.n, st.chosen + " of " + st.n + " chose their Be-One time")],
+      p: "Each employee first ranks the three Be-One time options. Only then does the Energy Twin form open for them. Then they answer five short questions.", bars: [bar(st.complete, st.n, st.complete + " of " + st.n + " completed the Energy Twin form"), bar(st.chosen, st.n, st.chosen + " of " + st.n + " chose their Be-One time")],
       a: goBtn("people", "See who is missing", "ghost", "noform") });
-    steps.push({ t: "Power Twin pairs people automatically", s: none ? "locked" : (st.paired > 0 ? (st.paired >= st.complete && st.complete > 0 ? "done" : "prog") : (st.complete > 0 ? "prog" : "todo")),
+    steps.push({ t: "Energy Twin pairs people automatically", s: none ? "locked" : (st.paired > 0 ? (st.paired >= st.complete && st.complete > 0 ? "done" : "prog") : (st.complete > 0 ? "prog" : "todo")),
       p: "Each employee is paired with one colleague who shares interests and goals. This starts by itself at " + st.am.min + " completed forms and is refreshed every " + st.am.step + " forms. You do not have to do anything.",
-      bars: [st.paired > 0 ? bar(st.paired, st.complete || st.n, st.paired + " people paired") : bar(st.complete, st.am.min, st.complete + " of " + st.am.min + " completed forms needed to start")], a: goBtn("match", "Open Power Twin") });
+      bars: [st.paired > 0 ? bar(st.paired, st.complete || st.n, st.paired + " people paired") : bar(st.complete, st.am.min, st.complete + " of " + st.am.min + " completed forms needed to start")], a: goBtn("match", "Open Energy Twin") });
     steps.push({ t: "Give everyone a Be-One time and a group", s: none ? "locked" : (st.assigned >= st.n && st.n > 0 && st.grouped > 0 ? "done" : (st.assigned > 0 || st.grouped > 0 ? "prog" : "todo")),
       p: "When everyone has chosen, assign the times: everybody gets their highest-ranked option that still has room. Then put people in groups by importing a CSV.", bars: [bar(st.assigned, st.n, st.assigned + " of " + st.n + " have a time"), bar(st.grouped, st.n, st.grouped + " of " + st.n + " are in a group")],
       a: goBtn("slots", "Time slots") + goBtn("beone", "Be-One groups") });
     steps.push({ t: "Reveal the results to employees", s: none ? "locked" : (F.match_result && F.visit_result ? "done" : (F.match_result || F.visit_result ? "prog" : "todo")),
-      p: "Employees only see their Power Twin, Be-One time and group when you switch them on. Use the switches further down this page.", a: "" });
+      p: "Employees only see their Energy Twin, Be-One time and group when you switch them on. Use the switches further down this page.", a: "" });
     steps.push({ t: "On the night: check-in and Be-One", s: none ? "locked" : (st.door > 0 ? "prog" : "todo"),
       p: "At the entrance, scan each guest's ticket QR. For the Be-One visits, mark on the group board when each group has arrived at Be-One and when it is back.", bars: [bar(st.door, st.n, st.door + " of " + st.n + " checked in"), '<div class="help">' + st.inside + ' people are inside Be-One right now.</div>'],
       a: goBtn("door", "Open Door") + goBtn("beone", "Open Be-One groups") });
@@ -148,7 +153,7 @@
       card("Results", "What employees can see. Keep these off until the results are ready.", switches(["match_result", "visit_result"])) + card("Event information", "Content that does not depend on the forms.", switches(["show_info"]));
     out += '<details class="more"><summary>What do the terms mean?</summary><div class="in"><dl class="gl">' +
       '<dt>Personal link</dt><dd>A web address that is unique per employee. Opening it signs them in. Treat it like a password.</dd>' +
-      '<dt>Power Twin</dt><dd>The one colleague an employee is paired with, based on the answers in the form.</dd>' +
+      '<dt>Energy Twin</dt><dd>The one colleague an employee is paired with, based on the answers in the form.</dd>' +
       '<dt>Time slot</dt><dd>One of the three Be-One visit times. Employees rank them; you assign one to each person.</dd>' +
       '<dt>Group</dt><dd>People who visit Be-One together. You fill in group names yourself via a CSV file.</dd>' +
       '<dt>Ticket QR</dt><dd>The QR code in the employee app that you scan at the entrance (Door).</dd></dl></div></details>';
@@ -169,14 +174,14 @@
     var out = intro("People", "Everyone who can open the app. There are no passwords: each person gets a personal link. Add people here, then send them their links.");
     out += card("1. Add people", "Upload a CSV file. Existing email addresses are skipped, so you can safely upload again when someone joins late. If the file has a first_name column, existing people are updated with it.",
       '<div class="row"><label class="btn sm">Choose CSV file<input type="file" id="csv" accept=".csv,text/csv" hidden></label><button class="ghost sm" id="tpl">Download an example file</button></div>' +
-      '<p class="help">Columns: <b>name</b> and <b>email</b> are required, <b>first_name</b> (what the app shows), <b>role</b> and <b>linkedin</b> (a full https link) are optional. Comma or semicolon both work.</p>');
+      '<p class="help">Columns: <b>name</b> and <b>email</b> are required, <b>first_name</b> (what the app shows), <b>role</b>, <b>linkedin</b> and <b>linkedin</b> are optional. Comma or semicolon both work.</p>');
     out += card("2. Send personal links", "Each person needs their own link to open the app. Download the list and send the links yourself, for example with a mail merge.",
       '<div class="row">' + expBtn("links", "Download personal links (CSV)", "") + expBtn("qr", "Open printable QR sheet") + '</div><p class="help">The QR sheet is a print page with every ticket QR code. Use it as a backup for people who cannot open their phone.</p>');
     out += card("Everyone (" + d.employees.length + ")", "See at a glance who still has to do something.",
       '<div class="row" style="margin-bottom:12px"><input type="text" id="filter" placeholder="Search name or email" aria-label="Search name or email" value="' + esc(S.filter) + '" style="max-width:280px">' +
-      '<div class="chips">' + [["all", "Everyone"], ["noform", "Power Twin form not done"], ["notime", "Be-One time not chosen"]].map(function (c) { return '<button class="chip' + ((S.pf || "all") === c[0] ? " act" : "") + '" data-pf="' + c[0] + '">' + c[1] + '</button>'; }).join("") + '</div></div>' +
+      '<div class="chips">' + [["all", "Everyone"], ["noform", "Energy Twin form not done"], ["notime", "Be-One time not chosen"]].map(function (c) { return '<button class="chip' + ((S.pf || "all") === c[0] ? " act" : "") + '" data-pf="' + c[0] + '">' + c[1] + '</button>'; }).join("") + '</div></div>' +
       (d.employees.length === 0 ? '<div class="empty"><b>No people yet</b>Upload a CSV file above to add your employees.</div>' :
-        '<div class="scroll"><table><thead><tr><th>Person</th><th>Power Twin form</th><th>Be-One time chosen</th><th>Assigned time</th><th>Group</th><th>Power Twin</th><th>Checked in</th><th>Link</th></tr></thead><tbody>' +
+        '<div class="scroll"><table><thead><tr><th>Person</th><th>Energy Twin form</th><th>Be-One time chosen</th><th>Assigned time</th><th>Group</th><th>Energy Twin</th><th>Checked in</th><th>Link</th></tr></thead><tbody>' +
         rows.slice(0, 300).map(function (e) {
           var p = prof[e.id], done = p && EP.isComplete(p.answers), a = asg[e.id], ms = (mt[e.id] || []).map(function (id) { return eById[id] ? eById[id].name : "?"; }).join(", ");
           return '<tr><td>' + esc(e.name) + '<small>' + esc(e.email || "") + (e.role ? " · " + esc(e.role) : "") + '</small></td><td>' + (done ? pl("ok", "Done") : pl("dim", "Not yet")) + '</td><td>' + (pref[e.id] ? pl("ok", "Chosen") : pl("dim", "Not yet")) + '</td><td>' + (a && slots[a.slot_id] ? esc(slots[a.slot_id].label) : "–") + '</td><td>' + (e.group_id && gById[e.group_id] ? esc(gById[e.group_id].name) : "–") + '</td><td>' + esc(ms || "–") + '</td><td>' + (ci[e.id] ? fmtTime(ci[e.id].checked_in_at) : "–") + '</td><td><button class="ghost sm" data-copy="' + esc(e.id) + '">Copy link</button></td></tr>';
@@ -184,10 +189,10 @@
     return out;
   }
 
-  /* ---------- Power Twin ---------- */
+  /* ---------- Energy Twin ---------- */
   function viewMatch(st) {
     var d = S.d, cs = d.settings || {}, am = st.am, eById = byId(d.employees);
-    var out = intro("Power Twin", "Each employee is paired with one colleague who has similar interests and goals, based on their answers. Pairing is automatic: you only set when it starts and decide when employees may see their match.");
+    var out = intro("Energy Twin", "Each employee is paired with one colleague who has similar interests and goals, based on their answers. Pairing is automatic: you only set when it starts and decide when employees may see their match.");
     if (!st.hasAuto) return out + callout("warn", "Automatic matching is not installed yet. In Supabase, run <b>supabase/migration-automatch.sql</b> (SQL editor), then press Refresh.");
     var mn = am.min || 100, stp = Math.max(1, am.step || 50), next = st.complete < mn ? mn : mn + (Math.floor((st.complete - mn) / stp) + 1) * stp;
     out += card("Status", null,
@@ -195,17 +200,17 @@
       (st.complete < mn ? bar(st.complete, mn, st.complete + " of " + mn + " completed forms needed to start") : bar(st.complete - mn + stp - ((st.complete - mn) % stp), stp, "")) +
       '<p class="help">Last run: ' + (cs.match_last_at ? sinceNow(cs.match_last_at) + " &middot; " + esc(cs.match_last_info || "") : "never") + (cs.match_requested ? " &middot; a run was requested and starts within a minute" : "") + '</p>' +
       (am.enabled === false ? callout("warn", "Automatic pairing is switched <b>off</b>. Nothing is paired until you press &ldquo;Run matching now&rdquo; or switch it on below.") : ""));
-    out += card("Show to employees", null, switches(["match_result"]) + callout("info", st.F.match_result ? "Power Twin is <b>visible</b>. Existing pairs stay fixed. People who fill in the form later are paired with each other automatically." : "Power Twin is <b>hidden</b>. Until you reveal it, every automatic run pairs everybody again from scratch to get the best overall result. Once you reveal it, the pairs are locked."));
+    out += card("Show to employees", null, switches(["match_result"]) + callout("info", st.F.match_result ? "Energy Twin is <b>visible</b>. Existing pairs stay fixed. People who fill in the form later are paired with each other automatically." : "Energy Twin is <b>hidden</b>. Until you reveal it, every automatic run pairs everybody again from scratch to get the best overall result. Once you reveal it, the pairs are locked."));
     out += card("Settings", "You normally never need to change these.",
       '<div class="fields"><div class="field"><label for="ammin">Start pairing at</label><input type="text" id="ammin" inputmode="numeric" value="' + mn + '"><small>completed forms</small></div>' +
       '<div class="field"><label for="amstep">Pair again every</label><input type="text" id="amstep" inputmode="numeric" value="' + stp + '"><small>extra completed forms</small></div>' +
       '<label class="tog" style="border:0;padding:0"><input type="checkbox" id="amon"' + (am.enabled === false ? "" : " checked") + '><span class="sw"></span><span><b>Automatic pairing</b></span></label></div>' +
       '<div class="row" style="margin-top:14px"><button class="sm" id="amsave">Save settings</button><button class="ghost sm" id="amrun">Run matching now</button></div>' +
-      '<p class="help">&ldquo;Run matching now&rdquo; pairs right away, even below the start number. ' + (st.F.match_result ? "Because Power Twin is visible, it only pairs people who have no match yet. To re-pair everybody, hide Power Twin first." : "It re-pairs everybody from scratch.") + '</p>');
+      '<p class="help">&ldquo;Run matching now&rdquo; pairs right away, even below the start number. ' + (st.F.match_result ? "Because Energy Twin is visible, it only pairs people who have no match yet. To re-pair everybody, hide Energy Twin first." : "It re-pairs everybody from scratch.") + '</p>');
     var pairs = d.matches.filter(function (m) { return m.employee_id < m.partner_id; });
     out += card("Pairs (" + pairs.length + ")", "&ldquo;Fit&rdquo; shows how well two people's answers match (0&ndash;100%). &ldquo;In common&rdquo; lists the answers they share.",
       (pairs.length ? '<div class="scroll"><table><thead><tr><th>Person A</th><th>Person B</th><th>Fit</th><th>In common</th></tr></thead><tbody>' + pairs.slice(0, 300).map(function (m) { return '<tr><td>' + esc((eById[m.employee_id] || {}).name) + '</td><td>' + esc((eById[m.partner_id] || {}).name) + '</td><td>' + pct(+m.score) + '</td><td>' + esc((m.shared || []).map(labelOf).join(", ")) + '</td></tr>'; }).join("") + '</tbody></table></div>' : '<div class="empty"><b>No pairs yet</b>Pairs appear here once matching has run.</div>') +
-      '<div class="row" style="margin-top:12px">' + expBtn("matches", "Download Power Twins (CSV)") + '</div>');
+      '<div class="row" style="margin-top:12px">' + expBtn("matches", "Download Energy Twins (CSV)") + '</div>');
     return out;
   }
 
@@ -278,9 +283,9 @@
           var rows = d.employees.slice().sort(function (a, b) { var x = as[a.id] ? as[a.id].slot_id : 99, y = as[b.id] ? as[b.id].slot_id : 99; return x - y || a.name.localeCompare(b.name); });
           return [["name", "email", "role", "assigned_slot", "choice_1", "choice_2", "choice_3", "group"]].concat(rows.map(function (e) { var r = pr[e.id] ? pr[e.id].ranking : []; return [e.name, e.email, e.role || "", as[e.id] ? lab(as[e.id].slot_id) : "", lab(r[0]), lab(r[1]), lab(r[2]), e.group_id && gb[e.group_id] ? gb[e.group_id].name : ""]; }));
         } },
-      { id: "matches", title: "Power Twins", file: "power-twins.csv", n: d.matches.length, unit: "rows",
-        what: "Who is paired with whom, how well they fit and what they have in common.", use: "Overview for the organisers. One row per person; someone in a group of three has two rows.", cols: ["name", "email", "power_twin", "power_twin_email", "fit", "in_common"],
-        rows: function () { return [["name", "email", "power_twin", "power_twin_email", "fit", "in_common"]].concat(d.matches.map(function (m) { var a = eb[m.employee_id], b = eb[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; })); } },
+      { id: "matches", title: "Energy Twins", file: "energy-twins.csv", n: d.matches.length, unit: "rows",
+        what: "Who is paired with whom, how well they fit and what they have in common.", use: "Overview for the organisers. One row per person; someone in a group of three has two rows.", cols: ["name", "email", "energy_twin", "energy_twin_email", "fit", "in_common"],
+        rows: function () { return [["name", "email", "energy_twin", "energy_twin_email", "fit", "in_common"]].concat(d.matches.map(function (m) { var a = eb[m.employee_id], b = eb[m.partner_id]; return [a.name, a.email, b.name, b.email, Math.round(Math.sqrt(m.score || 0) * 100) + "%", (m.shared || []).map(labelOf).join("; ")]; })); } },
       { id: "attendance", title: "Attendance", file: "attendance.csv", n: d.employees.length, unit: "people",
         what: "Everyone with yes or no for checked in, and the time they were scanned at the door.", use: "See who came, for example for the follow-up after the event.", cols: ["name", "email", "checked_in", "time"],
         rows: function () { return [["name", "email", "checked_in", "time"]].concat(d.employees.map(function (e) { return [e.name, e.email, c[e.id] ? "yes" : "no", c[e.id] ? c[e.id].checked_in_at : ""]; })); } },
@@ -299,7 +304,7 @@
   }
 
   /* ---------- main view ---------- */
-  var TABGROUPS = [["", [["home", "Home"]]], ["Before the event", [["people", "People"], ["match", "Power Twin"], ["slots", "Time slots"]]], ["On the night", [["door", "Door"], ["beone", "Be-One groups"]]], ["Anytime", [["downloads", "Downloads"]]]];
+  var TABGROUPS = [["", [["home", "Home"]]], ["Before the event", [["people", "People"], ["match", "Energy Twin"], ["slots", "Time slots"]]], ["On the night", [["door", "Door"], ["beone", "Be-One groups"]]], ["Anytime", [["downloads", "Downloads"]]]];
   function viewMain() {
     var st = stats();
     var badges = { people: st.n, match: st.paired || "", slots: st.assigned || "", door: st.door || "", beone: st.groups || "" };
@@ -310,7 +315,7 @@
     var views = { home: viewHome, people: viewPeople, match: viewMatch, slots: viewSlots, door: viewDoor, beone: viewBeone, downloads: viewDownloads };
     return head + nav + '<main class="page">' + (views[S.tab] || viewHome)(st) + '</main>';
   }
-  function render() { root.innerHTML = S.loading ? '<div class="loading"><div class="eyebrow">Loading…</div></div>' : !S.user ? viewLogin() : !S.ok ? viewDenied() : viewMain(); bind(); }
+  function render() { root.innerHTML = S.loading ? '<div class="loading"><div class="eyebrow">Loading…</div></div>' : !S.user ? viewLogin() : S.recovery ? viewRecovery() : !S.ok ? viewDenied() : viewMain(); bind(); }
 
   /* ---------- actions ---------- */
   function runExport(id) {
@@ -328,7 +333,24 @@
     var one = function (s) { return root.querySelector(s); }, all = function (s) { return root.querySelectorAll(s); };
     var on = function (s, fn) { var el = one(s); if (el) el.onclick = fn; };
     on("#login", function () {
-      sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) { S.loginMsg = r.error.message; return render(); } S.loginMsg = ""; boot(); });
+      sb.auth.signInWithPassword({ email: one("#em").value.trim(), password: one("#pw").value }).then(function (r) { if (r.error) { S.loginMsg = r.error.message; return render(); } S.loginMsg = ""; S.loginOk = false; boot(); });
+    });
+    on("#forgot", function () {
+      var em = (one("#em").value || "").trim();
+      if (!em) { S.loginOk = false; S.loginMsg = "Type your email address first, then press this button again."; return render(); }
+      sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }).then(function (r) {
+        S.loginOk = !r.error; S.loginMsg = r.error ? r.error.message : "If this address has an account, a link to set a new password is on its way."; render();
+      });
+    });
+    on("#setpw", function () {
+      var a = one("#np1").value, b = one("#np2").value;
+      if (a.length < 8) { S.loginMsg = "Use at least 8 characters."; return render(); }
+      if (a !== b) { S.loginMsg = "The two passwords are not the same."; return render(); }
+      sb.auth.updateUser({ password: a }).then(function (r) {
+        if (r.error) { S.loginMsg = r.error.message; return render(); }
+        S.loginMsg = ""; S.recovery = false; try { history.replaceState(null, "", location.pathname); } catch (e) {}
+        S.loading = true; render(); boot();
+      });
     });
     on("#logout", function () { stopAll(); sb.auth.signOut().then(function () { S.user = null; S.ok = false; S.d = null; render(); }); });
     on("#refresh", function () { loadAll().then(function () { msg("ok", "Data refreshed."); }, fail); });
@@ -401,10 +423,11 @@
         var li = idx.linkedin != null ? (r[idx.linkedin] || "").trim() : "";
         var row = { name: name, email: email, role: idx.role != null ? (r[idx.role] || "").trim() || null : null, linkedin: /^https:\/\//.test(li) ? li : null };
         if (idx.first_name != null) row.first_name = (r[idx.first_name] || "").trim() || null;
+        if (idx.speakap != null) { var sk = (r[idx.speakap] || "").trim(); row.speakap_url = /^https:\/\//.test(sk) ? sk : null; }
         list.push(row);
       });
       var before = S.d.employees.length;
-      chunked(list, function (part) { return sb.from("employees").upsert(part, { onConflict: "email", ignoreDuplicates: idx.first_name == null }); })
+      chunked(list, function (part) { return sb.from("employees").upsert(part, { onConflict: "email", ignoreDuplicates: idx.first_name == null && idx.speakap == null }); })
         .then(loadAll).then(function () { msg("ok", "Imported " + (S.d.employees.length - before) + " new employees (" + (list.length - (S.d.employees.length - before)) + " already existed, " + bad + " rows skipped as invalid or duplicate)."); }, fail);
     };
     fr.readAsText(file);
@@ -616,9 +639,14 @@
   /* ---------- boot ---------- */
   function boot() {
     if (!sb) { S.loading = false; root.innerHTML = '<div class="login"><p class="muted">Set SUPABASE_URL and SUPABASE_ANON_KEY in js/config.js first (and set DEMO to false).</p></div>'; return; }
+    var hs = location.hash || "";
+    if (/type=recovery/.test(hs)) S.recovery = true;
+    var he = (hs.match(/error_description=([^&]+)/) || [])[1];
     sb.auth.getSession().then(function (r) {
       S.user = r.data && r.data.session ? r.data.session.user : null;
+      if (!S.user && (he || S.recovery)) { S.recovery = false; S.loginOk = false; S.loginMsg = "That link has expired or was already used. Press \u201cForgot password?\u201d below to get a new one."; }
       if (!S.user) { S.loading = false; return render(); }
+      if (S.recovery) { S.loading = false; return render(); }
       return sb.rpc("is_admin").then(function (a) {
         S.ok = a.data === true; if (!S.ok) { S.loading = false; return render(); }
         return loadAll();

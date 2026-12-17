@@ -48,7 +48,7 @@ begin
   );
   if coalesce((f ->> 'match_result')::boolean, false) then
     res := res || jsonb_build_object('matches', coalesce((
-      select jsonb_agg(jsonb_build_object('name', p.name, 'role', p.role, 'linkedin', p.linkedin, 'shared', m.shared))
+      select jsonb_agg(jsonb_build_object('name', p.name, 'role', p.role, 'linkedin', p.linkedin, 'speakap', p.speakap_url, 'pid', p.id, 'can_message', (p.email is not null and p.email <> ''), 'shared', m.shared))
       from public.matches m join public.employees p on p.id = m.partner_id
       where m.employee_id = e.id), '[]'::jsonb));
   end if;

@@ -6,5 +6,6 @@ window.APP_CONFIG = {
   DEMO: false,
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: "",
-  APP_URL: ""            // optional: public address of index.html, used for the personal links in the admin export
+  APP_URL: "",           // optional: public address of index.html, used for the personal links in the admin export
+  SPEAKAP_URL: ""        // optional: address of your Speakap network; shown as a message button on the Energy Twin
 };

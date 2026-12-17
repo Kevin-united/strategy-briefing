@@ -1,10 +1,10 @@
--- Automatic Power Twin. Run once in the Supabase SQL editor (after schema.sql).
+-- Automatic Energy Twin. Run once in the Supabase SQL editor (after schema.sql).
 --
 -- How it works
 --   * A job runs every minute (pg_cron) and counts the employees who completed the form.
 --   * From 100 completed forms (min) it pairs everybody. It pairs again at 150, 200, ... (every `step`).
---   * While "Show Power Twin" is OFF, every run re-pairs everybody from scratch (best overall result).
---   * Once "Show Power Twin" is ON, existing pairs stay fixed. People who complete the form later
+--   * While "Show Energy Twin" is OFF, every run re-pairs everybody from scratch (best overall result).
+--   * Once "Show Energy Twin" is ON, existing pairs stay fixed. People who complete the form later
 --     are paired with each other as soon as there are two of them (a trio when odd).
 --   * Admin settings (min, step, on/off, run now) live in the admin page.
 -- The scoring below mirrors js/shared.js (score + pairUp). If you change the questions or weights, change both.

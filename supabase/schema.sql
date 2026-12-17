@@ -29,9 +29,9 @@ end $$;
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
   features jsonb not null default jsonb_build_object(
-    'match_form',   true,    -- employees can fill in / edit the Power Twin form
+    'match_form',   true,    -- employees can fill in / edit the Energy Twin form
     'visit_form',   true,    -- employees can rank the Be-One visit time slots
-    'match_result', false,   -- employees can see their Power Twin
+    'match_result', false,   -- employees can see their Energy Twin
     'visit_result', false    -- employees can see their assigned Be-One time slot
   )
 );
@@ -45,6 +45,7 @@ create table if not exists public.employees (
   email text unique,
   role text,
   linkedin text,
+  speakap_url text,                        -- optional: direct link to this person on Speakap
   created_at timestamptz not null default now()
 );
 
@@ -83,6 +84,13 @@ create table if not exists public.matches (
   score numeric,
   shared jsonb not null default '[]'::jsonb,
   primary key (employee_id, partner_id)
+);
+
+create table if not exists public.speakap_log (
+  id bigserial primary key,
+  employee_id uuid not null references public.employees(id) on delete cascade,
+  partner_id uuid not null references public.employees(id) on delete cascade,
+  at timestamptz not null default now()
 );
 
 create table if not exists public.admins (
@@ -141,7 +149,7 @@ begin
   );
   if coalesce((f ->> 'match_result')::boolean, false) then
     res := res || jsonb_build_object('matches', coalesce((
-      select jsonb_agg(jsonb_build_object('name', p.name, 'role', p.role, 'linkedin', p.linkedin, 'shared', m.shared))
+      select jsonb_agg(jsonb_build_object('name', p.name, 'role', p.role, 'linkedin', p.linkedin, 'speakap', p.speakap_url, 'pid', p.id, 'can_message', (p.email is not null and p.email <> ''), 'shared', m.shared))
       from public.matches m join public.employees p on p.id = m.partner_id
       where m.employee_id = e.id), '[]'::jsonb));
   end if;

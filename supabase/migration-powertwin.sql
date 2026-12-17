@@ -1,7 +1,7 @@
--- Power Twin update. Run ONCE in the Supabase SQL editor (after the other migrations).
+-- Energy Twin update. Run ONCE in the Supabase SQL editor (after the other migrations).
 -- 1) The form has no sliders any more: matching uses the five multiple-choice questions only
 --    (weights: goals 30%, fleet 22%, media 16%, recharge 16%, motivators 16%).
--- 2) Employees must save their Be-One time choice before they can save the Power Twin form
+-- 2) Employees must save their Be-One time choice before they can save the Energy Twin form
 --    (only while the Be-One time form is open).
 
 create or replace function public.ep_run_matching(p_only_unmatched boolean) returns text

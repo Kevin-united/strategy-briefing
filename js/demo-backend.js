@@ -45,7 +45,7 @@
       var k = e[0], res = { features: st.features, me: { name: e[1], role: e[2] }, profile: st.profiles[k] || null, ranking: st.prefs[k] || null, slots: SLOTS };
       if (st.features.match_result) {
         if (!st.matches) computeResults(st);
-        res.matches = (st.matches[k] || []).map(function (m) { var p = emp(m.id); return { name: p[1], role: p[2], linkedin: "https://www.linkedin.com/in/voorbeeld-" + p[0], shared: m.shared }; });
+        res.matches = (st.matches[k] || []).map(function (m) { var p = emp(m.id); return { pid: p[0], can_message: true, name: p[1], role: p[2], linkedin: "https://www.linkedin.com/in/voorbeeld-" + p[0], shared: m.shared }; });
       }
       if (st.features.visit_result) {
         if (!st.assign) computeResults(st);
