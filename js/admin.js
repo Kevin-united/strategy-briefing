@@ -262,8 +262,19 @@
     if (!sb.functions) return Promise.reject(new Error("Notifications need the live Supabase project."));
     return sb.functions.invoke("push-send", { body: { target: target, title: title, body: body, dry: !!dry } }).then(function (r) {
       var d = r.data;
-      if (r.error || !d || !d.ok) throw new Error(d && d.error === "not_configured" ? "The VAPID secrets are missing in Supabase." : d && d.error === "not_admin" ? "This account is not an admin." : "Could not send. Is the function push-send deployed (see the README)?");
-      return d;
+      if (!r.error && d && d.ok) return d;
+      var ctx = r.error && r.error.context, st = ctx && ctx.status;
+      var read = ctx && typeof ctx.json === "function" ? ctx.json().catch(function () { return null; }) : Promise.resolve(d);
+      return read.then(function (b) {
+        var code = (b && (b.error || b.message)) || "", hint = (b && b.hint) || "";
+        var m = code === "not_configured" ? "The VAPID secrets are missing in Supabase (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT)."
+          : code === "not_admin" ? "This account is not an admin."
+          : st === 404 ? "The function push-send was not found. Deploy it in Supabase > Edge Functions with exactly that name."
+          : st === 401 ? "Supabase refused the request (401). Sign out and in again. If it stays, check the Verify JWT setting of push-send."
+          : !st ? "Could not reach the function push-send. Most likely it is not deployed yet, or it has a different name (Supabase > Edge Functions)."
+          : "Could not send (HTTP " + st + (code ? ", " + code : "") + ")" + (hint ? ": " + hint : "") + ". See Supabase > Edge Functions > push-send > Logs.";
+        throw new Error(m);
+      });
     });
   }
   function sendPush(target, title, body, label) {
