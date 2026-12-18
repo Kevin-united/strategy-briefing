@@ -104,10 +104,9 @@
   function personCard(m) {
     var li = safeUrl(m.linkedin), shared = (m.shared || []).filter(function (k) { return EP.LABELS[k]; });
     var sp = safeUrl(m.speakap || cfg.SPEAKAP_URL), msg = "";
-    if (m.can_message && m.pid) {
-      if (S.spkSent && S.spkSent[m.pid]) msg = '<div class="muted" style="margin-top:16px">' + t("spkSent") + '</div>';
-      else if (S.spk === m.pid) msg = '<div style="margin-top:16px"><div class="muted" style="margin-bottom:8px">' + t("spkIntro") + '</div><textarea id="spkText" maxlength="280" rows="3" placeholder="' + esc(t("spkPlaceholder")) + '" style="width:100%"></textarea>' +
-        '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn" data-spksend="' + esc(m.pid) + '"' + (S.busy ? " disabled" : "") + '>' + t("spkSend") + '</button><button class="btn ghost" data-spkcancel="1">' + t("cancel") + '</button></div></div>';
+    if (m.email && m.pid) {
+      if (S.spk === m.pid) msg = '<div style="margin-top:16px"><div class="muted" style="margin-bottom:8px">' + t("spkIntro") + '</div><textarea id="spkText" maxlength="280" rows="3" placeholder="' + esc(t("spkPlaceholder")) + '" style="width:100%"></textarea>' +
+        '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn" data-spksend="' + esc(m.pid) + '" data-mail="' + esc(m.email) + '" data-first="' + esc(m.first_name || (m.name || "").split(" ").slice(-1)[0]) + '">' + t("spkSend") + '</button><button class="btn ghost" data-spkcancel="1">' + t("cancel") + '</button></div><button class="btn ghost" style="display:block;width:100%;margin-top:10px" data-spkcopy="1" data-first="' + esc(m.first_name || (m.name || "").split(" ").slice(-1)[0]) + '">' + t("spkCopy") + '</button><div class="muted" style="margin-top:10px;font-size:13px">' + t("spkAddr") + ' ' + esc(m.email) + '</div></div>';
       else msg = '<button class="btn" style="display:block;width:100%;margin-top:16px" data-spk="' + esc(m.pid) + '">' + t("speakapBtn") + '</button>';
     } else if (sp) msg = '<a class="btn" style="display:block;text-align:center;margin-top:16px" href="' + esc(sp) + '" target="_blank" rel="noopener noreferrer">' + t("speakapBtn") + '</a>';
     return '<div class="card formcard"><div class="person"><div class="av">' + esc(initials(m.name)) + '</div><div style="flex:1"><b>' + esc(m.name) + '</b><div class="muted">' + esc(m.role || "") + '</div></div>' +
@@ -352,15 +351,25 @@
     q("[data-spk]").forEach(function (b) { b.onclick = function () { S.spk = b.getAttribute("data-spk"); render(); }; });
     var pb = one("[data-push]"); if (pb) pb.onclick = enablePush;
     var sc = one("[data-spkcancel]"); if (sc) sc.onclick = function () { S.spk = null; render(); };
+    var mailBody = function (pf) {
+      var note = ((one("#spkText") || {}).value || "").replace(/\s+/g, " ").trim().slice(0, 280), me = (S.data && S.data.me) || {}, mf = firstName(me);
+      return "Hoi " + pf + ",\n\n" + mf + (me.name ? " (" + me.name + ")" : "") + " is jouw Energy Twin voor Be-One: Feel the Energy!\n\n" + (note ? note + "\n\n" : "") + "Tot op het event!\n" + mf;
+    };
     var ss = one("[data-spksend]"); if (ss) ss.onclick = function () {
-      var pid = ss.getAttribute("data-spksend"), txt = (one("#spkText") || {}).value || "";
-      if (S.busy) return; S.busy = true; render();
-      var done = function (ok, code) { S.busy = false; if (ok) { S.spkSent = S.spkSent || {}; S.spkSent[pid] = true; S.spk = null; toast(t("spkSent")); } else { toast(code === "limit" ? t("spkLimit") : t("spkErr")); } };
-      if (!sb.functions) return setTimeout(function () { done(true); }, 400);   // demo mode
-      sb.functions.invoke("twin-message", { body: { token: S.token, pid: pid, text: txt } }).then(function (r) {
-        var code = r.error && r.error.context && r.error.context.status === 429 ? "limit" : "";
-        done(!r.error && r.data && r.data.ok, code);
-      }, function () { done(false); });
+      // Opens the employee's own mail app with a ready-made message to the twin. Nothing is sent by the app itself.
+      var url = "mailto:" + encodeURIComponent(ss.getAttribute("data-mail")).replace(/%40/g, "@") + "?subject=" + encodeURIComponent(t("mailSubject")) + "&body=" + encodeURIComponent(mailBody(ss.getAttribute("data-first")));
+      var lk = document.createElement("a"); lk.href = url; lk.style.display = "none"; document.body.appendChild(lk); lk.click(); lk.remove();
+      S.spk = null; render(); toast(t("spkSent"));
+    };
+    var sc2 = one("[data-spkcopy]"); if (sc2) sc2.onclick = function () {
+      // For when the mail app does not open or the person prefers another app: copy the message to paste anywhere.
+      var text = mailBody(sc2.getAttribute("data-first")), done = function () { toast(t("spkCopied")); };
+      var fallback = function () {
+        var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+        document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+        try { document.execCommand("copy"); done(); } catch (e) { toast(t("spkCopyErr")); } ta.remove();
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
     };
     var hm = one("[data-home]"); if (hm) hm.onclick = function () { S.editing = false; S.draft = null; S.tab = "home"; render(); window.scrollTo(0, 0); };
     var ed = one("[data-edit]"); if (ed) ed.onclick = function () { startWizard(); render(); window.scrollTo(0, 0); };

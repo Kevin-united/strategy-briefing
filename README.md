@@ -60,14 +60,13 @@ Open a personal link, complete form, reopen (answers kept), rank visits, run bot
 ## Programme, corners and floor plan
 In the admin page (Home, "Event information") there is a switch **Show programme, corners and floor plan**. While it is off, employees see "coming soon" cards and locked tabs. When it is on, the Programme and Corners tabs open. The content lives in `js/content.js` (NL and EN): edit the programme items (start and end time, 24h; set `date` to the event date as YYYY-MM-DD so "now" is exact; do not list the Be-One rounds, each employee automatically gets only their own visit from their assigned slot once "Show Be-One time" is on). The programme is live: it highlights what is happening now and what is next, using the phone's clock, and refreshes every 30 seconds. Also edit the one-line corner descriptions and, for the floor plan, put your image in the repo and set `floorplanImage` (for example `img/floorplan.png`). Without an image a simple schematic is shown. No SQL change is needed.
 
-## Energy Twin message (e-mail through Resend)
-The match is called **Energy Twin**. When a twin is found, the card shows a "Stuur je Energy Twin een bericht" button. The employee can add a short note; the twin then gets an e-mail from the marketing address, sent through Resend, to the twin's own e-mail address (the one in the employee list). One person can send at most 3 messages to the same twin, and only to their own twin.
+## Energy Twin message (opens the employee's own mail app)
+The match is called **Energy Twin**. When a twin is found, the card shows a "Stuur je Energy Twin een bericht" button. The employee can add a short note and taps **Open mail**. Their own mail app opens with the twin's address, a subject and a ready-made Dutch message ("... is jouw Energy Twin voor Be-One"), and they press Send there. So the message comes from their own mailbox, replies go to them, and the app needs no mail service, domain or secrets.
 
-1. Run `supabase/migration-twinmail.sql` in the SQL editor (it also adds `first_name`).
-2. In Resend, verify the domain of the marketing address and create an API key.
-3. Deploy the function: `supabase functions deploy twin-message --no-verify-jwt` (or paste `supabase/functions/twin-message/index.ts` in Dashboard > Edge Functions and turn Verify JWT off).
-4. In Dashboard > Edge Functions > Secrets add `RESEND_API_KEY` (the key, starts with `re_`) and `MAIL_FROM` (for example `Be-One <marketing@yourdomain.be>`). The key never goes in the app, the repo or a chat.
+1. Run `supabase/migration-twinmail.sql` in the SQL editor (it adds `first_name` and makes the twin's name and e-mail available to the app).
+2. Upload the new site files. Nothing else is needed.
 
+Notes: the twin's e-mail address (from the employee list) is shown to the matched person. The app cannot see whether the mail was actually sent. On a computer without a mail program nothing opens, which is why the address is shown below the button.
 ## Push notifications (reminders and "time to go to Be-One")
 Employees can turn on notifications on the home screen of the app. The admin sends them from **Notifications** (everyone, one group or one time slot) and with the **Notify** button on each row of **Be-One groups**.
 
